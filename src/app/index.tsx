@@ -227,7 +227,6 @@ const styles = StyleSheet.create({
   },
   headerDate: {
     alignItems: "flex-end",
-    // Keeps the date clear of the logo, which overlaps from the left.
     marginLeft: 140,
   },
   headerHeadline: {
@@ -241,7 +240,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.two,
+    paddingBlock: Spacing.two,
     gap: Spacing.two,
   },
   row: {

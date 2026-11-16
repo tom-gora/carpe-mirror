@@ -10,6 +10,9 @@ entries that say what was happening and what comes next. Each one is stamped at
 a plausible hour on its day, so the Read view has a believable history to scroll
 through.
 
+One note on the last day is deleted, so the deletion path is exercised by real
+data rather than only by the tests.
+
 The notes are posted through the HTTP API rather than written straight into
 notes.db, so the server does exactly what it does for the app: it stores them,
 ignores duplicates by id, and broadcasts the change.
@@ -83,41 +86,47 @@ DAYS = [
     ),
 ]
 
+# A note that gets deleted afterwards, so the deletion has a real id to travel
+# with. It is on the oldest day, so it is off the top of the day wheel.
+DELETED_NOTE = (
+    datetime.date(2026, 11, 11),
+    7, 5,
+    "this one gets deleted, to prove the deletion travels",
+)
 
-def post_note(note: dict) -> bool:
-    data = json.dumps(note).encode()
-    request = urllib.request.Request(
-        f"{API}/notes",
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
+
+def request(path: str, method: str = "GET", body: dict | None = None):
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    req = urllib.request.Request(
+        f"{API}{path}", data=data, headers=headers, method=method
     )
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return response.status == 200
-    except urllib.error.URLError as error:
-        print(f"  failed: {error}")
-        return False
+    with urllib.request.urlopen(req, timeout=5) as response:
+        return response.status, response.read()
 
 
 def main() -> None:
     total = 0
     for day, entries in DAYS:
         for hour, minute, body in entries:
-            # Stamp it on that local day.
             ts = int(
                 datetime.datetime(day.year, day.month, day.day, hour, minute).timestamp() * 1000
             )
-            note = {
-                "id": str(uuid.uuid4()),
-                "ts": ts,
-                "body": body,
-            }
-            if post_note(note):
-                total += 1
+            note = {"id": str(uuid.uuid4()), "ts": ts, "body": body}
+            request("/notes", "POST", note)
+            total += 1
         print(f"  {day.strftime('%a %d %b')}: {len(entries)} notes")
 
-    print(f"\nseeded {total} notes across {len(DAYS)} days")
+    # One note, posted and then deleted, so the server has a tombstone to
+    # report and the client has something to learn.
+    day, hour, minute, body = DELETED_NOTE
+    ts = int(datetime.datetime(day.year, day.month, day.day, hour, minute).timestamp() * 1000)
+    deleted_id = str(uuid.uuid4())
+    request("/notes", "POST", {"id": deleted_id, "ts": ts, "body": body})
+    request(f"/notes/{deleted_id}", "DELETE")
+    print(f"  {day.strftime('%a %d %b')}: 1 note, deleted")
+
+    print(f"\nseeded {total + 1} notes across {len(DAYS)} days (1 deleted)")
 
 
 if __name__ == "__main__":

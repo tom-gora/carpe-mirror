@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FlatList, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DayScroller } from '@/components/read/day-scroller';
-import { ReadEmptyState } from '@/components/read/empty-state';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { useSync } from '@/components/sync-provider';
-import { BrandSpace, Spacing } from '@/constants/theme';
+import { DayScroller } from "@/components/read/day-scroller";
+import { ReadEmptyState } from "@/components/read/empty-state";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { useSync } from "@/components/sync-provider";
+import { BrandSpace, Spacing } from "@/constants/theme";
 import {
   listDaysWithNotes,
   listNotesForDay,
   type Note,
   type NoteDay,
-} from '@/data/notes';
+} from "@/data/notes";
 
 /**
  * The reading view: a wheel of the days that have notes, and the notes of
@@ -102,7 +102,7 @@ export default function ReadScreen() {
       onChanged(() => {
         void refresh(selectedKeyRef.current);
       }),
-    [onChanged, refresh]
+    [onChanged, refresh],
   );
 
   // Load the notes when the selected day changes.
@@ -155,7 +155,9 @@ export default function ReadScreen() {
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <View style={styles.row}>
-            <ThemedText style={styles.timestamp}>{formatTime(item.ts)}</ThemedText>
+            <ThemedText style={styles.timestamp}>
+              {formatTime(item.ts)}
+            </ThemedText>
             <ThemedText style={styles.body}>{item.body}</ThemedText>
           </View>
         )}
@@ -168,8 +170,8 @@ export default function ReadScreen() {
 
 function formatTime(ts: number): string {
   const date = new Date(ts);
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
 
@@ -192,18 +194,18 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.four,
+    paddingBlock: Spacing.four,
     gap: Spacing.two,
   },
   row: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: Spacing.two,
-    alignItems: 'flex-start',
+    alignItems: "flex-start",
   },
   timestamp: {
     fontSize: 14,
     lineHeight: 22,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
     opacity: 0.6,
     minWidth: 44,
   },

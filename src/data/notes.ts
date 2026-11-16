@@ -6,7 +6,10 @@ export type Note = {
   id: string;
   ts: number;
   body: string;
+  /** 1 once the server has this row, alive or deleted. */
   synced: number;
+  /** 1 when the note has been deleted. Deleted notes are never displayed. */
+  deleted: number;
 };
 
 /**
@@ -22,16 +25,16 @@ export function localDayBounds(now: Date = new Date()): { from: number; to: numb
   return { from, to };
 }
 
-/** Notes for one local day, oldest first. */
+/** Notes for one local day, oldest first. Deleted notes are left out. */
 export async function listNotesForDay(
   from: number,
   to: number
 ): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
-    `SELECT id, ts, body, synced
+    `SELECT id, ts, body, synced, deleted
        FROM notes
-      WHERE ts >= ? AND ts < ?
+      WHERE ts >= ? AND ts < ? AND deleted = 0
       ORDER BY ts ASC, id ASC`,
     from,
     to
@@ -67,7 +70,7 @@ export type NoteDay = {
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ ts: number }>(
-    'SELECT ts FROM notes ORDER BY ts ASC'
+    'SELECT ts FROM notes WHERE deleted = 0 ORDER BY ts ASC'
   );
 
   const days = new Map<string, NoteDay>();
@@ -113,24 +116,27 @@ export async function addNote(body: string): Promise<Note> {
     ts: Date.now(),
     body,
     synced: 0,
+    deleted: 0,
   };
 
   await db.runAsync(
-    `INSERT INTO notes (id, ts, body, synced) VALUES (?, ?, ?, ?)`,
+    `INSERT INTO notes (id, ts, body, synced, deleted) VALUES (?, ?, ?, 0, 0)`,
     note.id,
     note.ts,
-    note.body,
-    note.synced
+    note.body
   );
 
   return note;
 }
 
 /**
- * Inserts notes that are not already present.
+ * Inserts notes that are not already present, and applies the deleted flag
+ * of the ones that are.
  *
- * This is the whole merge: notes are immutable and identified by id, so
- * "insert if we do not have it" is a complete and conflict-free union.
+ * The id is the identity of a note, so "insert if we do not have it" is a
+ * complete and conflict-free union. But a note that the server has marked
+ * deleted has to overwrite the live copy the client is holding, so the upsert
+ * updates the deleted flag too.
  */
 export async function upsertNotes(notes: Note[]): Promise<void> {
   if (notes.length === 0) return;
@@ -138,20 +144,50 @@ export async function upsertNotes(notes: Note[]): Promise<void> {
 
   for (const note of notes) {
     await db.runAsync(
-      `INSERT OR IGNORE INTO notes (id, ts, body, synced) VALUES (?, ?, ?, ?)`,
+      `INSERT INTO notes (id, ts, body, synced, deleted) VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           ts      = excluded.ts,
+           body    = excluded.body,
+           synced  = 1,
+           deleted = excluded.deleted`,
       note.id,
       note.ts,
       note.body,
-      note.synced
+      note.deleted
     );
   }
 }
 
-/** Local notes the server has not accepted yet. */
+/**
+ * Marks notes as deleted.
+ *
+ * The body is kept. A deleted note is still a note that existed, and the
+ * other clients need to be told it is gone — which works better when the
+ * deletion travels as a flag on a row rather than as an absence.
+ */
+export async function markDeleted(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getDb();
+
+  for (const id of ids) {
+    await db.runAsync(
+      `UPDATE notes SET deleted = 1, synced = 1 WHERE id = ?`,
+      id
+    );
+  }
+}
+
+/**
+ * Local rows the server has not accepted yet.
+ *
+ * Both kinds are included: a note that is alive and waiting to be pushed, and
+ * a note that has been deleted and whose deletion is waiting to be pushed.
+ * The caller tells them apart by the `deleted` flag.
+ */
 export async function listUnsyncedNotes(): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
-    `SELECT id, ts, body, synced
+    `SELECT id, ts, body, synced, deleted
        FROM notes
       WHERE synced = 0
       ORDER BY ts ASC, id ASC`
@@ -164,6 +200,6 @@ export async function markSynced(ids: string[]): Promise<void> {
   const db = await getDb();
 
   for (const id of ids) {
-    await db.runAsync(`UPDATE notes SET synced = 1 WHERE id = ?`, id);
+    await db.runAsync('UPDATE notes SET synced = 1 WHERE id = ?', id);
   }
 }

@@ -1,10 +1,10 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ThemeSegmented } from '@/components/settings/theme-segmented';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BrandSpace, Spacing } from '@/constants/theme';
+import { ThemeSegmented } from "@/components/settings/theme-segmented";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { BrandSpace, Spacing } from "@/constants/theme";
 
 /**
  * App settings.
@@ -30,7 +30,8 @@ export default function SettingsScreen() {
             paddingBottom: insets.bottom + Spacing.four,
           },
         ]}
-        contentInsetAdjustmentBehavior="automatic">
+        contentInsetAdjustmentBehavior="automatic"
+      >
         <ThemedText type="title" style={styles.title}>
           Settings
         </ThemedText>
@@ -63,14 +64,14 @@ const styles = StyleSheet.create({
     fontSize: 32,
     lineHeight: 40,
     marginBottom: Spacing.two,
-    textAlign: 'right',
+    textAlign: "right",
   },
   sectionHeader: {
     fontSize: 14,
     lineHeight: 20,
     fontWeight: 700,
     letterSpacing: 0.1,
-    marginTop: Spacing.two,
+    marginTop: Spacing.four,
     marginBottom: Spacing.one,
   },
   group: {

@@ -46,12 +46,17 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// handleListNotes returns the live notes in the requested range.
+// handleListNotes returns the notes in the requested range.
 //
 // Query parameters:
 //
 //	from  epoch ms, inclusive
 //	to    epoch ms, exclusive
+//
+// The response carries both the live notes and the deleted ones. The client
+// needs the deleted ones to apply the deletion locally — otherwise a stale
+// client would keep showing a note the server has already removed, and would
+// push it back.
 func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	from, err := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
 	if err != nil {
@@ -75,15 +80,38 @@ func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logDebug("listed %d note(s) in [%d, %d)", len(notes), from, to)
+	live := []Note{}
+	deleted := []Note{}
+	for _, n := range notes {
+		if n.Deleted {
+			deleted = append(deleted, n)
+		} else {
+			live = append(live, n)
+		}
+	}
 
-	writeJSON(w, http.StatusOK, notes)
+	logDebug("listed %d live and %d deleted note(s) in [%d, %d)", len(live), len(deleted), from, to)
+
+	writeJSON(w, http.StatusOK, noteList{Notes: live, Deleted: deleted})
+}
+
+// noteList is what GET /notes returns.
+type noteList struct {
+	// Notes that are alive.
+	Notes []Note `json:"notes"`
+	// Notes that have been deleted. The client marks its own copies of these
+	// deleted so they are never displayed, and never pushed back.
+	Deleted []Note `json:"deleted"`
 }
 
 // handlePutNote stores a note.
 //
 // The body is {"id": "...", "ts": 1234567890, "body": "..."}.
 // The id is assigned by the client, so this is idempotent.
+//
+// A note that has been deleted cannot be written again — the deletion wins.
+// The response is 409 in that case, so the client learns that its copy is
+// gone rather than believing the write succeeded.
 func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	var note Note
 	if err := json.NewDecoder(r.Body).Decode(&note); err != nil {
@@ -92,6 +120,11 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stored, created, err := s.store.PutNote(note)
+	if errors.Is(err, ErrDeleted) {
+		logDebug("note %s is deleted — refusing the write", note.ID)
+		writeError(w, http.StatusConflict, "note has been deleted")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -109,7 +142,11 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stored)
 }
 
-// handleDeleteNote soft-deletes a note.
+// handleDeleteNote marks a note as deleted.
+//
+// The row stays, with its body, so the deletion is a fact the server can
+// report rather than a disappearance. Other clients learn about it on their
+// next pull.
 func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
@@ -127,7 +164,7 @@ func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logDebug("deleted note %s", id)
+	logDebug("marked note %s deleted", id)
 
 	s.hub.broadcast(r.Context(), Event{Type: EventDataChanged})
 	w.WriteHeader(http.StatusNoContent)

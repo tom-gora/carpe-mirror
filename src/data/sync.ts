@@ -3,11 +3,11 @@ import {
   listNotesForDay,
   listUnsyncedNotes,
   localDayBounds,
+  markDeleted,
   markSynced,
   upsertNotes,
-  type Note,
 } from '@/data/notes';
-import { fetchNotes, postNote } from '@/data/remote';
+import { deleteNote, fetchNotes, postNote } from '@/data/remote';
 
 /**
  * The result of one sync pass.
@@ -19,7 +19,17 @@ export type SyncResult = {
   changed: boolean;
   pushed: number;
   pulled: number;
+  deleted: number;
 };
+
+/**
+ * How much of the server's data a sync pass looks at.
+ *
+ *  - `'today'` — the live path. Today is the only day that can still change.
+ *  - `'all'`   — the sweep. Everything the server has, used on app start to
+ *                rebuild the local cache and fill in the list of days.
+ */
+export type SyncScope = 'today' | 'all';
 
 /**
  * How long after a push the server's broadcast is considered "ours".
@@ -46,15 +56,17 @@ export function isOwnPoke(): boolean {
 }
 
 /**
- * Pushes every note the server has not accepted yet.
+ * Pushes every row the server has not accepted yet.
  *
- * Notes are immutable and identified by UUID, so pushing the same note twice
- * is harmless — the server ignores the duplicate. That makes this safe to
- * run on every trigger without tracking what was sent.
+ * There are two kinds of such row:
  *
- * A note is only marked synced once the server has confirmed it (or said it
- * already had it). If the push fails, the note stays unsynced and goes out
- * on the next pass.
+ *  - a note that is alive and was written while offline. It is POSTed.
+ *  - a note that has been deleted and whose deletion has not reached the
+ *    server. It is DELETEd.
+ *
+ * A deleted note is never pushed as a live note. That is the whole point of
+ * the flag: the deletion has to be able to travel without the note coming
+ * back.
  */
 async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   const pending = await listUnsyncedNotes();
@@ -65,10 +77,25 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   debug.logValues('sync', 'pushing', { count: pending.length });
 
   const accepted: string[] = [];
+  const nowDeleted: string[] = [];
+
   for (const note of pending) {
-    const ok = await postNote(note);
-    if (ok) {
+    if (note.deleted) {
+      // Push the deletion.
+      const ok = await deleteNote(note.id);
+      if (ok) {
+        accepted.push(note.id);
+      }
+      continue;
+    }
+
+    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    if (result.accepted) {
       accepted.push(note.id);
+    } else if (result.deleted) {
+      // The server has it deleted and we did not know. Mark our copy too,
+      // rather than pushing it again next time.
+      nowDeleted.push(note.id);
     }
   }
 
@@ -79,6 +106,10 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     lastPushAt = Date.now();
   }
 
+  if (nowDeleted.length > 0) {
+    await markDeleted(nowDeleted);
+  }
+
   debug.logValues('sync', 'pushed', {
     sent: accepted.length,
     of: pending.length,
@@ -86,7 +117,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
 
   // The `synced` flag changed, so the database is different even though the
   // notes themselves did not.
-  return { changed: accepted.length > 0, pushed: accepted.length };
+  return { changed: accepted.length > 0 || nowDeleted.length > 0, pushed: accepted.length };
 }
 
 /**
@@ -105,8 +136,9 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
  * "Today" is computed on the device, because the device owns the timezone.
  * The server just slices by the numeric bounds we give it.
  *
- * Also returns the server's note ids, so the caller can tell which local
- * notes the server did not have.
+ * Both the live notes and the deleted ones are applied. A deletion that came
+ * from the server has to overwrite the live copy the client is holding —
+ * otherwise the note stays on screen forever and gets pushed back.
  */
 async function pull(scope: SyncScope): Promise<{
   changed: boolean;
@@ -115,33 +147,53 @@ async function pull(scope: SyncScope): Promise<{
 }> {
   const { from, to } = pullWindow(scope);
   const remote = await fetchNotes(from, to);
-  const serverIds = new Set(remote.map((n) => n.id));
 
-  if (remote.length === 0) {
-    return { changed: false, pulled: 0, serverIds };
-  }
-
-  // The server's notes have no `synced` column — that is a local concept.
-  // Anything coming down from the server is, by definition, already synced.
-  const incoming: Note[] = remote.map((n) => ({
+  const live = remote.notes.map((n) => ({
     id: n.id,
     ts: n.ts,
     body: n.body,
     synced: 1,
+    deleted: 0,
   }));
 
+  const deleted = remote.deleted.map((n) => ({
+    id: n.id,
+    ts: n.ts,
+    body: n.body,
+    synced: 1,
+    deleted: 1,
+  }));
+
+  if (live.length === 0 && deleted.length === 0) {
+    return { changed: false, pulled: 0, serverIds: new Set() };
+  }
+
   const before = await countIn(from, to);
-  await upsertNotes(incoming);
+
+  if (live.length > 0) {
+    await upsertNotes(live);
+  }
+  if (deleted.length > 0) {
+    // The body is kept, but the flag says the note is gone. upsertNotes
+    // writes the flag, so a deleted note overwrites a live local copy.
+    await upsertNotes(deleted);
+  }
+
   const after = await countIn(from, to);
 
   debug.logValues('sync', 'pulled', {
     scope,
-    received: remote.length,
+    live: live.length,
+    deleted: deleted.length,
     before,
     after,
   });
 
-  return { changed: after !== before, pulled: remote.length, serverIds };
+  return {
+    changed: after !== before || deleted.length > 0,
+    pulled: live.length,
+    serverIds: new Set([...live, ...deleted].map((n) => n.id)),
+  };
 }
 
 /**
@@ -164,23 +216,27 @@ async function countIn(from: number, to: number): Promise<number> {
 }
 
 /**
- * Re-pushes local notes that the server does not have.
+ * Re-pushes local notes the server does not have at all.
  *
  * The `synced` flag records that the server accepted a note once. It does not
- * prove the server still has it. If the two ever disagree — the server's
- * database was edited by hand, it was restored from a different backup, the
- * note was deleted out of band — the note would sit on the client forever,
+ * prove the server still has it. If the server's database is restored from an
+ * older backup, or edited by hand, a note can be missing from it while the
+ * client still holds it. Then that note would sit on the client forever,
  * marked as synced and never sent again.
  *
- * The pull already told us which notes the server has, so finding orphans
- * costs nothing extra: compare the local notes in the same window against the
- * ids that came back. The window has to match the pull's, or the comparison
- * would be against the wrong set of ids.
+ * The pull already told us which ids the server has — the live ones *and* the
+ * deleted ones. A local note whose id is in neither list is an orphan, and is
+ * pushed again. The server ignores duplicate ids, so this is safe even when it
+ * is wrong.
  *
- * Pushing an orphan is harmless even if the server does have it — the server
- * ignores a duplicate id — so this can run on every sync.
+ * A note the server has marked deleted is **not** an orphan: it is in the
+ * deleted list, so it is never re-pushed. That is what keeps a deletion from
+ * being undone by a stale client.
  */
-async function rePushOrphans(scope: SyncScope, serverIds: Set<string>): Promise<number> {
+async function rePushOrphans(
+  scope: SyncScope,
+  serverIds: Set<string>
+): Promise<number> {
   const { from, to } = pullWindow(scope);
   const local = await listNotesForDay(from, to);
 
@@ -196,9 +252,12 @@ async function rePushOrphans(scope: SyncScope, serverIds: Set<string>): Promise<
 
   let restored = 0;
   for (const note of orphans) {
-    const ok = await postNote(note);
-    if (ok) {
+    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    if (result.accepted) {
       restored += 1;
+    } else if (result.deleted) {
+      // The server has it deleted and we did not know. Mark our copy too.
+      await markDeleted([note.id]);
     }
   }
 
@@ -211,15 +270,6 @@ async function rePushOrphans(scope: SyncScope, serverIds: Set<string>): Promise<
 
   return restored;
 }
-
-/**
- * How much of the server's data a sync pass looks at.
- *
- *  - `'today'` — the live path. Today is the only day that can still change.
- *  - `'all'`   — the sweep. Everything the server has, used on app start to
- *                rebuild the local cache and fill in the list of days.
- */
-export type SyncScope = 'today' | 'all';
 
 /**
  * Runs one full sync pass: push what we have, pull what the server has, and
@@ -260,9 +310,10 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
       changed: push.changed || pulled.changed,
       pushed: push.pushed + restored,
       pulled: pulled.pulled,
+      deleted: 0,
     };
   } catch (error) {
     debug.logValues('sync', 'sync failed', { error: String(error) });
-    return { changed: false, pushed: 0, pulled: 0 };
+    return { changed: false, pushed: 0, pulled: 0, deleted: 0 };
   }
 }

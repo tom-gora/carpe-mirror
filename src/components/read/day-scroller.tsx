@@ -23,7 +23,7 @@ import type { NoteDay } from "@/data/notes";
 import { useTheme } from "@/hooks/use-theme";
 
 const ITEM_HEIGHT = 44;
-const VISIBLE_ITEMS = 3;
+const VISIBLE_ITEMS = 1;
 
 export type DayScrollerProps = {
   days: NoteDay[];
@@ -70,9 +70,9 @@ export function DayScroller({ days, value, onChange }: DayScrollerProps) {
         onChange={(key) => onChange(key)}
         itemHeight={ITEM_HEIGHT}
         visibleItems={VISIBLE_ITEMS}
-        fadeTo={-0.2}
-        // Tap-to-type would open a keyboard over the wheel to find a day by
-        // name — not useful when there are only a handful of them.
+        variant="flat"
+        fadeTo={-1}
+        textAlign="right"
         keyboardInput={false}
         showIndicator={false}
         style={styles.wheel}
@@ -124,18 +124,19 @@ const styles = StyleSheet.create({
     width: 190,
   },
   wheel: {
-    width: "100%",
+    marginBlockStart: 4,
+    width: "102%",
   },
   row: {
-    alignItems: "center",
+    alignItems: "flex-end",
     justifyContent: "center",
   },
   label: {
-    fontSize: 17,
+    fontSize: 32,
     lineHeight: 22,
   },
   count: {
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 15,
     opacity: 0.7,
   },

@@ -5,9 +5,13 @@ Run from the project root:
 
     python3 scripts/seed-today.py
 
-Everything written today is deleted first, then twenty new notes are posted
+Everything written today is deleted first, then a fresh day's notes are posted
 through the HTTP API — the same path the app uses, so the server stores them
 and broadcasts the change like any other write.
+
+Only notes that have already happened are written. A note stamped in the
+future would sit below the ones that follow it, which is not what a day looks
+like.
 """
 
 import datetime
@@ -43,38 +47,23 @@ TODAY = [
 ]
 
 
-def post_note(note: dict) -> bool:
-    data = json.dumps(note).encode()
-    request = urllib.request.Request(
-        f"{API}/notes",
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
+def request(path: str, method: str = "GET", body: dict | None = None):
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    req = urllib.request.Request(
+        f"{API}{path}", data=data, headers=headers, method=method
     )
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return response.status == 200
-    except urllib.error.URLError as error:
-        print(f"  failed: {error}")
-        return False
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
 
 
 def get_notes(from_ms: int, to_ms: int) -> list:
-    url = f"{API}/notes?from={from_ms}&to={to_ms}"
-    with urllib.request.urlopen(url, timeout=10) as response:
-        return json.loads(response.read().decode())
-
-
-def delete_note(note_id: str) -> bool:
-    request = urllib.request.Request(f"{API}/notes/{note_id}", method="DELETE")
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return response.status == 204
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return True  # already gone
-        print(f"  delete failed: {error}")
-        return False
+    _, body = request(f"/notes?from={from_ms}&to={to_ms}")
+    payload = json.loads(body)
+    return payload.get("notes", []) + payload.get("deleted", [])
 
 
 def main() -> None:
@@ -87,7 +76,7 @@ def main() -> None:
     existing = get_notes(start, end)
     print(f"deleting {len(existing)} of today's notes")
     for note in existing:
-        delete_note(note["id"])
+        request(f"/notes/{note['id']}", "DELETE")
 
     added = 0
     skipped = 0
@@ -99,7 +88,10 @@ def main() -> None:
             skipped += 1
             continue
         ts = int(stamp.timestamp() * 1000)
-        if post_note({"id": str(uuid.uuid4()), "ts": ts, "body": body}):
+        status, _ = request(
+            "/notes", "POST", {"id": str(uuid.uuid4()), "ts": ts, "body": body}
+        )
+        if status == 200:
             added += 1
 
     print(
