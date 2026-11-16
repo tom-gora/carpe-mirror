@@ -11,7 +11,12 @@ export type ThemedTextProps = TextProps & {
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  // 'linkPrimary' is a colour role, not a size — it overrides the text colour
+  // with the theme's accent, so it is applied here rather than in the style
+  // sheet (which cannot know the theme).
+  const color = type === 'linkPrimary' ? theme.primary : theme[themeColor ?? 'text'];
+
+  return <Text style={[{ color }, styles[type], style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({
@@ -47,7 +52,7 @@ const styles = StyleSheet.create({
   linkPrimary: {
     lineHeight: 30,
     fontSize: 14,
-    color: '#3c87f7',
+    fontWeight: 500,
   },
   code: {
     fontFamily: Fonts.mono,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -7,38 +7,47 @@ import {
   StyleSheet,
   TextInput,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ThemeToggle } from '@/components/theme-toggle';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
-import { addNote, listNotesForDay, localDayBounds, type Note } from '@/data/notes';
-import { debug } from '@/data/debug';
-import { useTheme } from '@/hooks/use-theme';
+import { NoteListFade } from "@/components/note-list-fade";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { useSync } from "@/components/sync-provider";
+import { BrandSpace, Spacing } from "@/constants/theme";
+import {
+  addNote,
+  listNotesForDay,
+  localDayBounds,
+  type Note,
+} from "@/data/notes";
+import { debug } from "@/data/debug";
+import { useTheme } from "@/hooks/use-theme";
 
 function formatTime(ts: number): string {
   const date = new Date(ts);
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
 
-function formatDate(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+/** The two lines of the header date: 'Today is Monday' and 'November 16'. */
+function formatHeaderDate(date: Date): { headline: string; sub: string } {
+  const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
+  const month = date.toLocaleDateString(undefined, { month: "long" });
+  return {
+    headline: `Today is ${weekday}`,
+    sub: `${month} ${date.getDate()}`,
+  };
 }
 
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { syncNow, onChanged } = useSync();
 
   const [notes, setNotes] = useState<Note[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState("");
 
   const refresh = useCallback(async () => {
     const { from, to } = localDayBounds();
@@ -61,18 +70,28 @@ export default function HomeScreen() {
     };
   }, []);
 
+  // When a sync brings in notes written elsewhere, re-read the list.
+  useEffect(
+    () =>
+      onChanged(() => {
+        void refresh();
+      }),
+    [onChanged, refresh],
+  );
+
   const onAdd = useCallback(async () => {
     const body = draft.trim();
     if (body.length === 0) return;
 
     const note = await addNote(body);
-    debug.logValues('local', 'wrote note', { id: note.id, ts: note.ts });
-    setDraft('');
+    debug.logValues("local", "wrote note", { id: note.id, ts: note.ts });
+    setDraft("");
     await refresh();
-  }, [draft, refresh]);
+    syncNow();
+  }, [draft, refresh, syncNow]);
 
   const onClear = useCallback(() => {
-    setDraft('');
+    setDraft("");
   }, []);
 
   const renderItem = useCallback(
@@ -82,18 +101,36 @@ export default function HomeScreen() {
         <ThemedText style={styles.body}>{item.body}</ThemedText>
       </View>
     ),
-    []
+    [],
   );
 
   return (
     <ThemedView style={styles.container}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={[styles.header, { paddingTop: insets.top + Spacing.three }]}>
-          <ThemeToggle />
-          <ThemedText type="subtitle">{formatDate(new Date())}</ThemedText>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: insets.top + BrandSpace.top + BrandSpace.bottom,
+            },
+          ]}
+        >
+          {/*
+            The logo itself is drawn over the whole tab navigator, so it sits
+            in exactly the same place on every tab. This row only reserves the
+            room for it.
+          */}
+          <View style={styles.headerDate}>
+            <ThemedText style={styles.headerHeadline}>
+              {formatHeaderDate(new Date()).headline}
+            </ThemedText>
+            <ThemedText themeColor="textSecondary" style={styles.headerSub}>
+              {formatHeaderDate(new Date()).sub}
+            </ThemedText>
+          </View>
         </View>
 
         {/*
@@ -105,15 +142,20 @@ export default function HomeScreen() {
           newest-first therefore puts the newest entry directly above the input
           box, with older notes extending upward as you scroll back.
         */}
-        <FlatList
-          style={styles.flex}
-          data={[...notes].reverse()}
-          inverted
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.listContent}
-        />
+        <View style={styles.flex}>
+          <FlatList
+            style={styles.flex}
+            data={[...notes].reverse()}
+            inverted
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.listContent}
+          />
+
+          {/* Fades the top of the list into the page background. */}
+          <NoteListFade />
+        </View>
 
         <View
           style={[
@@ -140,13 +182,19 @@ export default function HomeScreen() {
           />
           <View style={styles.buttons}>
             <Pressable
-              style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [
+                styles.button,
+                pressed && styles.buttonPressed,
+              ]}
               onPress={onClear}
             >
               <ThemedText themeColor="textSecondary">Clear</ThemedText>
             </Pressable>
             <Pressable
-              style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [
+                styles.button,
+                pressed && styles.buttonPressed,
+              ]}
               onPress={onAdd}
             >
               <ThemedText type="linkPrimary">Add</ThemedText>
@@ -168,9 +216,28 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.two,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
+    flexDirection: "row",
+    alignItems: "center",
+    // The logo is out of the flow, so the date is the only flow child and
+    // has to push itself to the right edge.
+    justifyContent: "flex-end",
+    // Above the note list, whose fade overlay would otherwise cover the
+    // logo where it hangs over the top of the list.
+    zIndex: 20,
+  },
+  headerDate: {
+    alignItems: "flex-end",
+    // Keeps the date clear of the logo, which overlaps from the left.
+    marginLeft: 140,
+  },
+  headerHeadline: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "600",
+  },
+  headerSub: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   listContent: {
     paddingHorizontal: Spacing.three,
@@ -178,14 +245,14 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   row: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: Spacing.two,
-    alignItems: 'flex-start',
+    alignItems: "flex-start",
   },
   timestamp: {
     fontSize: 14,
     lineHeight: 22,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
     opacity: 0.6,
     minWidth: 44,
   },
@@ -207,11 +274,11 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
     fontSize: 16,
     lineHeight: 22,
-    textAlignVertical: 'top',
+    textAlignVertical: "top",
   },
   buttons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    flexDirection: "row",
+    justifyContent: "flex-end",
     gap: Spacing.two,
   },
   button: {

@@ -3,7 +3,7 @@
  *
  * When disabled (the default) every call is a no-op — no output, no cost.
  * When enabled, messages are written with console.log, which Expo relays to
- * the Metro terminal, where the dev orchestrator tags them with `[app]`.
+ * the Metro terminal, where they appear among Metro's own output.
  *
  * The flag is read from EXPO_PUBLIC_DEBUG, which Expo inlines at bundle
  * time. Changing it therefore needs a Metro restart, not just a reload.

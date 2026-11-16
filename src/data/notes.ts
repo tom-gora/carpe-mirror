@@ -39,6 +39,67 @@ export async function listNotesForDay(
 }
 
 /**
+ * One calendar day that has notes in it.
+ *
+ * `key` is the local date as 'YYYY-MM-DD' — it is stable, sorts correctly,
+ * and identifies the day regardless of how the boundaries are computed.
+ */
+export type NoteDay = {
+  /** The local date, as 'YYYY-MM-DD'. */
+  key: string;
+  /** Epoch ms of the day's local midnight. */
+  from: number;
+  /** Epoch ms of the next day's local midnight. */
+  to: number;
+  /** How many notes the day has. */
+  count: number;
+};
+
+/**
+ * Every local day that has at least one note, newest day first.
+ *
+ * The days are found in JavaScript rather than in SQL because a "day" is a
+ * timezone-aware thing and SQLite has no timezone-aware date grouping. The
+ * timestamps are read once and bucketed with the same local-midnight rule the
+ * rest of the app uses, so the days always line up with what the Home screen
+ * calls "today".
+ */
+export async function listDaysWithNotes(): Promise<NoteDay[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ ts: number }>(
+    'SELECT ts FROM notes ORDER BY ts ASC'
+  );
+
+  const days = new Map<string, NoteDay>();
+
+  for (const { ts } of rows) {
+    const date = new Date(ts);
+    const key = dayKey(date);
+    const existing = days.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    days.set(key, {
+      key,
+      from: new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(),
+      to: new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime(),
+      count: 1,
+    });
+  }
+
+  return [...days.values()].sort((a, b) => b.from - a.from);
+}
+
+/** The local date of a moment, as 'YYYY-MM-DD'. */
+export function dayKey(date: Date): string {
+  const yyyy = String(date.getFullYear()).padStart(4, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
  * Writes a new note.
  *
  * The id is a client-generated UUID so that pushing the same note to the

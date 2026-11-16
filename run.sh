@@ -29,15 +29,20 @@
 # `umbriel` to resize and refocus the terminal. Pass --no-wm to skip that.
 #
 # Why step 3 is not optional:
-#   Metro binds to 127.0.0.1 only, so the guest cannot reach it over the LAN.
-#   `adb reverse` tunnels the guest's localhost:8081 back to the host's. The
-#   tunnel lives in the emulator's runtime state and is wiped every time the
-#   emulator restarts, which is why it is re-created on every run.
+#   The emulator's bundle URL is `exp://127.0.0.1:8081`, which only works
+#   from inside the guest. `adb reverse` tunnels the guest's localhost:8081
+#   back to the host's. The tunnel lives in the emulator's runtime state and
+#   is wiped every time the emulator restarts, which is why it is re-created
+#   on every run.
 #
-#   Note: the guest *can* reach the host over the LAN (192.168.1.129) and via
-#   the QEMU host gateway (10.0.2.2) — verified from inside the emulator.
-#   Metro still needs the reverse tunnel because of its localhost bind, but the
-#   carpe Go server does not: the app reaches it at http://10.0.2.2:8080.
+#   Metro itself binds to all interfaces (--host lan), so a physical phone
+#   on the same network can reach it directly at the host's LAN address —
+#   that is what the QR code in the terminal encodes. The emulator does not
+#   need the LAN address; it goes through the reverse tunnel either way.
+#
+#   The carpe Go server binds to all interfaces too, so the app reaches it
+#   at http://10.0.2.2:8080 from the emulator, or at the host's LAN address
+#   from a physical phone. See EXPO_PUBLIC_API_URL in .env.
 #
 # Usage:
 #   ./run.sh                # full flow: boot emulator + metro + Expo Go
@@ -242,8 +247,9 @@ ENVIRONMENT
   AVD_NAME          AVD to boot (default: $AVD_NAME)
 
 NOTES
-  * The emulator has no route to this machine's LAN IP, so the dev server is
-    reached through an 'adb reverse' tunnel that is re-created on every run.
+  * The emulator reaches the dev server through an 'adb reverse' tunnel that
+    is re-created on every run, because its bundle URL points at its own
+    localhost.
   * Do NOT pass -gpu swiftshader_indirect to the emulator: software rendering
     makes Android's SystemUI ANR ("System UI isn't responding").
   * The terminal is shrunk to 76% while the emulator runs, and restored to
@@ -497,10 +503,11 @@ if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/status" 2>/dev/null
   ok "Metro already running on port $PORT — reusing it"
 else
   info "starting Metro bundler on port $PORT"
-  # --localhost binds to 127.0.0.1 only. It cannot serve the LAN address
-  # anyway (the emulator has no route to it), and adb reverse is what
-  # actually carries the traffic.
-  ( cd "$PROJECT_DIR" && npx expo start --localhost --port "$PORT" ) &
+  # --host lan binds to all interfaces, so a physical phone on the same
+  # network can reach Metro directly at this machine's LAN address — that is
+  # what the QR code in the terminal encodes. The emulator is unaffected: it
+  # goes through the adb reverse tunnel to its own localhost.
+  ( cd "$PROJECT_DIR" && npx expo start --host lan --port "$PORT" ) &
   METRO_PID=$!
 
   info "waiting for Metro to come up"

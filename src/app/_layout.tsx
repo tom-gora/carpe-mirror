@@ -1,16 +1,53 @@
-import { DarkTheme, DefaultTheme, ThemeProvider as RouterThemeProvider } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider as RouterThemeProvider,
+} from 'expo-router';
+import { StyleSheet, useColorScheme, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
+import { Logo } from '@/components/brand/logo';
+import { SyncProvider } from '@/components/sync-provider';
 import { ThemeProvider } from '@/components/theme-provider';
+import { BrandSpace, Spacing } from '@/constants/theme';
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
+
   return (
     <ThemeProvider>
       <RouterThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AppTabs />
+        <SyncProvider>
+          {/*
+            The logo lives here, above the tab navigator, rather than in
+            each screen. That is what makes it sit in exactly the same place
+            on every tab — a screen-local header would move with the
+            screen's own content.
+          */}
+          <View style={styles.root}>
+            <View
+              style={[styles.logoSlot, { top: insets.top + BrandSpace.top }]}
+              pointerEvents="none">
+              <Logo width={BrandSpace.width} />
+            </View>
+
+            <AppTabs />
+          </View>
+        </SyncProvider>
       </RouterThemeProvider>
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  logoSlot: {
+    position: 'absolute',
+    left: Spacing.three,
+    zIndex: 100,
+  },
+});

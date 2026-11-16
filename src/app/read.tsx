@@ -1,30 +1,215 @@
-import { StyleSheet } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DayScroller } from '@/components/read/day-scroller';
+import { ReadEmptyState } from '@/components/read/empty-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { useSync } from '@/components/sync-provider';
+import { BrandSpace, Spacing } from '@/constants/theme';
+import {
+  listDaysWithNotes,
+  listNotesForDay,
+  type Note,
+  type NoteDay,
+} from '@/data/notes';
 
 /**
- * Placeholder. Intended to become a date-browsable view of past notes.
+ * The reading view: a wheel of the days that have notes, and the notes of
+ * whichever day is selected.
+ *
+ * Everything here comes from the local database. The server is reconciled
+ * with it by the sync layer, but it is never read for display — so this
+ * screen works entirely offline and never waits for the network.
+ *
+ * Unlike the Home screen, the list is *not* inverted: this is a view of
+ * something that already happened, so it reads top to bottom in the order
+ * the notes were written.
  */
 export default function ReadScreen() {
+  const { onChanged } = useSync();
+  const insets = useSafeAreaInsets();
+
+  const [days, setDays] = useState<NoteDay[]>([]);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+
+  // The selection, mirrored in a ref so the sync listener can read the
+  // current value without the effect having to depend on it.
+  const selectedKeyRef = useRef<string | null>(null);
+
+  const selectDay = useCallback((key: string) => {
+    selectedKeyRef.current = key;
+    setSelectedKey(key);
+  }, []);
+
+  // Loads the days and the notes of the selected day in one go.
+  //
+  // The selection is kept on the same day if that day still exists; if it
+  // does not — because the day was never there, or because a sync brought in
+  // a newer day — the newest day is selected instead.
+  const refresh = useCallback(async (keep?: string | null) => {
+    const available = await listDaysWithNotes();
+    setDays(available);
+
+    const current =
+      keep && available.some((day) => day.key === keep)
+        ? keep
+        : (available[0]?.key ?? null);
+
+    selectedKeyRef.current = current;
+    setSelectedKey(current);
+
+    if (!current) {
+      setNotes([]);
+      return;
+    }
+
+    const day = available.find((d) => d.key === current);
+    if (!day) {
+      setNotes([]);
+      return;
+    }
+
+    setNotes(await listNotesForDay(day.from, day.to));
+  }, []);
+
+  // Load once on mount.
+  useEffect(() => {
+    // The database read is async, so this does not setState synchronously
+    // during render.
+    let cancelled = false;
+
+    void (async () => {
+      await refresh(null);
+      if (cancelled) return;
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh]);
+
+  // Re-read when a sync changes something. The current selection is kept.
+  //
+  // The selection lives in a ref so that this effect does not have to
+  // re-subscribe every time the user picks a different day — and, more
+  // importantly, so that selecting a day never re-runs the mount load, which
+  // would snap the wheel back to the newest day.
+  useEffect(
+    () =>
+      onChanged(() => {
+        void refresh(selectedKeyRef.current);
+      }),
+    [onChanged, refresh]
+  );
+
+  // Load the notes when the selected day changes.
+  useEffect(() => {
+    if (!selectedKey) return;
+    const day = days.find((d) => d.key === selectedKey);
+    if (!day) return;
+
+    let cancelled = false;
+    void listNotesForDay(day.from, day.to).then((loaded) => {
+      if (!cancelled) setNotes(loaded);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedKey, days]);
+
+  if (days.length === 0) {
+    return (
+      <ThemedView style={styles.container}>
+        <ReadEmptyState />
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView style={styles.container}>
-      <ThemedText type="subtitle">Read</ThemedText>
-      <ThemedText themeColor="textSecondary" style={styles.hint}>
-        Not built yet.
-      </ThemedText>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + BrandSpace.top + BrandSpace.bottom,
+          },
+        ]}
+      >
+        {/*
+          The logo is drawn over the whole tab navigator, so it is in the same
+          place on every tab. The day wheel is pushed right to clear it.
+        */}
+        <DayScroller
+          days={days}
+          value={selectedKey ?? days[0].key}
+          onChange={selectDay}
+        />
+      </View>
+
+      <FlatList
+        data={notes}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <ThemedText style={styles.timestamp}>{formatTime(item.ts)}</ThemedText>
+            <ThemedText style={styles.body}>{item.body}</ThemedText>
+          </View>
+        )}
+        contentContainerStyle={styles.listContent}
+        style={styles.list}
+      />
     </ThemedView>
   );
+}
+
+function formatTime(ts: number): string {
+  const date = new Date(ts);
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: Spacing.three,
+  },
+  header: {
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
+    flexDirection: "row",
+    alignItems: "center",
+    // The logo is out of the flow, so the wheel is pushed to the right.
+    justifyContent: "flex-end",
+    // Above the note list, whose fade overlay would otherwise cover the logo.
+    zIndex: 20,
+  },
+  list: {
+    flex: 1,
+  },
+  listContent: {
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.four,
     gap: Spacing.two,
   },
-  hint: {
+  row: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    alignItems: 'flex-start',
+  },
+  timestamp: {
+    fontSize: 14,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+    opacity: 0.6,
+    minWidth: 44,
+  },
+  body: {
+    flex: 1,
     fontSize: 16,
+    lineHeight: 22,
   },
 });
