@@ -3,13 +3,13 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ComposerButtons } from "@/components/composer-buttons";
 import { NoteListFade } from "@/components/note-list-fade";
 import { NoteRow } from "@/components/note-row";
 import { ThemedText } from "@/components/themed-text";
@@ -179,26 +179,11 @@ export default function HomeScreen() {
             onChangeText={setDraft}
             multiline
           />
-          <View style={styles.buttons}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.button,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={onClear}
-            >
-              <ThemedText themeColor="textSecondary">Clear</ThemedText>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.button,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={onAdd}
-            >
-              <ThemedText type="linkPrimary">Add</ThemedText>
-            </Pressable>
-          </View>
+          <ComposerButtons
+            onAdd={onAdd}
+            onClear={onClear}
+            canAdd={draft.trim().length > 0}
+          />
         </View>
       </KeyboardAvoidingView>
     </ThemedView>
@@ -264,17 +249,5 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.two,
     padding: Spacing.two,
     textAlignVertical: "top",
-  },
-  buttons: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: Spacing.two,
-  },
-  button: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-  },
-  buttonPressed: {
-    opacity: 0.5,
   },
 });
