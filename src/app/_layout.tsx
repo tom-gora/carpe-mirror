@@ -31,7 +31,10 @@ export default function RootLayout() {
           */}
           <View style={styles.root}>
             <View
-              style={[styles.logoSlot, { top: insets.top + BrandSpace.top }]}
+              style={[
+                styles.logoSlot,
+                { top: insets.top + BrandSpace.top - Spacing.one },
+              ]}
               pointerEvents="none"
             >
               <Logo width={BrandSpace.width} />

@@ -31,12 +31,6 @@ import {
 import { debug } from "@/data/debug";
 import { useTheme } from "@/hooks/use-theme";
 
-/**
- * The two lines of the header date: 'Today is Monday' and 'November 16'.
- *
- * The headline is kept to a single line with `numberOfLines={1}` and
- * shrink-to-fit, so a long weekday never wraps it onto two lines.
- */
 function formatHeaderDate(date: Date): { headline: string; sub: string } {
   const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
   const month = date.toLocaleDateString(undefined, { month: "long" });
@@ -100,9 +94,7 @@ export default function HomeScreen() {
   }, []);
 
   const renderItem = useCallback(
-    ({ item }: { item: Note }) => (
-      <NoteRow ts={item.ts} body={item.body} />
-    ),
+    ({ item }: { item: Note }) => <NoteRow ts={item.ts} body={item.body} />,
     [],
   );
 
