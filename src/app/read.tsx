@@ -4,10 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DayScroller } from "@/components/read/day-scroller";
 import { ReadEmptyState } from "@/components/read/empty-state";
-import { ThemedText } from "@/components/themed-text";
+import { ScrollHint } from "@/components/read/scroll-hint";
+import { NoteRow } from "@/components/note-row";
 import { ThemedView } from "@/components/themed-view";
 import { useSync } from "@/components/sync-provider";
 import { BrandSpace, Spacing } from "@/constants/theme";
+import { LAYER_HEADER } from "@/constants/layers";
+import { useTheme } from "@/hooks/use-theme";
 import {
   listDaysWithNotes,
   listNotesForDay,
@@ -30,6 +33,7 @@ import {
 export default function ReadScreen() {
   const { onChanged } = useSync();
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
 
   const [days, setDays] = useState<NoteDay[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -142,7 +146,14 @@ export default function ReadScreen() {
         {/*
           The logo is drawn over the whole tab navigator, so it is in the same
           place on every tab. The day wheel is pushed right to clear it.
+          The scroll hint is a static indicator to the left of the wheel,
+          shown only when there is somewhere to scroll to.
         */}
+        {days.length > 1 && (
+          <View style={styles.scrollHintSlot}>
+            <ScrollHint color={theme.textSecondary} />
+          </View>
+        )}
         <DayScroller
           days={days}
           value={selectedKey ?? days[0].key}
@@ -154,25 +165,13 @@ export default function ReadScreen() {
         data={notes}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <View style={styles.row}>
-            <ThemedText style={styles.timestamp}>
-              {formatTime(item.ts)}
-            </ThemedText>
-            <ThemedText style={styles.body}>{item.body}</ThemedText>
-          </View>
+          <NoteRow ts={item.ts} body={item.body} />
         )}
         contentContainerStyle={styles.listContent}
         style={styles.list}
       />
     </ThemedView>
   );
-}
-
-function formatTime(ts: number): string {
-  const date = new Date(ts);
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
 }
 
 const styles = StyleSheet.create({
@@ -187,7 +186,15 @@ const styles = StyleSheet.create({
     // The logo is out of the flow, so the wheel is pushed to the right.
     justifyContent: "flex-end",
     // Above the note list, whose fade overlay would otherwise cover the logo.
-    zIndex: 20,
+    zIndex: LAYER_HEADER,
+  },
+  scrollHintSlot: {
+    // Sits to the left of the wheel. `alignItems: center` on the header row
+    // centres the hint against the 56pt wheel slot, which is taller than the
+    // 32pt date's 38pt line box, so the chevron sits a few pixels below the
+    // date's optical centre. The negative top margin pulls it back up.
+    marginTop: -12,
+    marginRight: 10,
   },
   list: {
     flex: 1,
@@ -196,22 +203,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBlock: Spacing.four,
     gap: Spacing.two,
-  },
-  row: {
-    flexDirection: "row",
-    gap: Spacing.two,
-    alignItems: "flex-start",
-  },
-  timestamp: {
-    fontSize: 14,
-    lineHeight: 22,
-    fontVariant: ["tabular-nums"],
-    opacity: 0.6,
-    minWidth: 44,
-  },
-  body: {
-    flex: 1,
-    fontSize: 16,
-    lineHeight: 22,
   },
 });

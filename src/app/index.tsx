@@ -11,10 +11,17 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NoteListFade } from "@/components/note-list-fade";
+import { NoteRow } from "@/components/note-row";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useSync } from "@/components/sync-provider";
 import { BrandSpace, Spacing } from "@/constants/theme";
+import { LAYER_HEADER } from "@/constants/layers";
+import {
+  NOTE_INPUT_MAX_HEIGHT,
+  NOTE_INPUT_MIN_HEIGHT,
+} from "@/constants/layout";
+import { Typography } from "@/constants/typography";
 import {
   addNote,
   listNotesForDay,
@@ -24,14 +31,12 @@ import {
 import { debug } from "@/data/debug";
 import { useTheme } from "@/hooks/use-theme";
 
-function formatTime(ts: number): string {
-  const date = new Date(ts);
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
-
-/** The two lines of the header date: 'Today is Monday' and 'November 16'. */
+/**
+ * The two lines of the header date: 'Today is Monday' and 'November 16'.
+ *
+ * The headline is kept to a single line with `numberOfLines={1}` and
+ * shrink-to-fit, so a long weekday never wraps it onto two lines.
+ */
 function formatHeaderDate(date: Date): { headline: string; sub: string } {
   const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
   const month = date.toLocaleDateString(undefined, { month: "long" });
@@ -96,10 +101,7 @@ export default function HomeScreen() {
 
   const renderItem = useCallback(
     ({ item }: { item: Note }) => (
-      <View style={styles.row}>
-        <ThemedText style={styles.timestamp}>{formatTime(item.ts)}</ThemedText>
-        <ThemedText style={styles.body}>{item.body}</ThemedText>
-      </View>
+      <NoteRow ts={item.ts} body={item.body} />
     ),
     [],
   );
@@ -124,7 +126,12 @@ export default function HomeScreen() {
             room for it.
           */}
           <View style={styles.headerDate}>
-            <ThemedText style={styles.headerHeadline}>
+            <ThemedText
+              style={styles.headerHeadline}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+            >
               {formatHeaderDate(new Date()).headline}
             </ThemedText>
             <ThemedText themeColor="textSecondary" style={styles.headerSub}>
@@ -223,42 +230,34 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     // Above the note list, whose fade overlay would otherwise cover the
     // logo where it hangs over the top of the list.
-    zIndex: 20,
+    zIndex: LAYER_HEADER,
   },
   headerDate: {
     alignItems: "flex-end",
-    marginLeft: 140,
+    // Keeps the date clear of the logo, which overlaps from the left. The
+    // logo is 72pt wide and starts at Spacing.three, so 16 + 72 + a gap is
+    // all that is actually needed — the old 140 starved the headline and
+    // wrapped it onto two lines.
+    marginLeft: 100,
+    // The headline must stay on one line even when the weekday is long.
+    flexShrink: 0,
+    maxWidth: "100%",
   },
   headerHeadline: {
-    fontSize: 20,
-    lineHeight: 26,
+    // The same 32pt heading the Settings screen uses, so every screen's
+    // header text matches in size, position and alignment.
+    ...Typography.headline,
     fontWeight: "600",
+    // Shrink to fit rather than wrap when the string is long.
+    flexShrink: 0,
   },
   headerSub: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...Typography.small,
   },
   listContent: {
     paddingHorizontal: Spacing.three,
     paddingBlock: Spacing.two,
     gap: Spacing.two,
-  },
-  row: {
-    flexDirection: "row",
-    gap: Spacing.two,
-    alignItems: "flex-start",
-  },
-  timestamp: {
-    fontSize: 14,
-    lineHeight: 22,
-    fontVariant: ["tabular-nums"],
-    opacity: 0.6,
-    minWidth: 44,
-  },
-  body: {
-    flex: 1,
-    fontSize: 16,
-    lineHeight: 22,
   },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -267,12 +266,11 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   input: {
-    minHeight: 72,
-    maxHeight: 140,
+    ...Typography.noteBody,
+    minHeight: NOTE_INPUT_MIN_HEIGHT,
+    maxHeight: NOTE_INPUT_MAX_HEIGHT,
     borderRadius: Spacing.two,
     padding: Spacing.two,
-    fontSize: 16,
-    lineHeight: 22,
     textAlignVertical: "top",
   },
   buttons: {

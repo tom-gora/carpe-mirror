@@ -20,9 +20,9 @@
 
 import { StyleSheet, View } from 'react-native';
 
+import { LAYER_LIST_FADE } from '@/constants/layers';
+import { NOTE_LIST_FADE_HEIGHT } from '@/constants/layout';
 import { useTheme } from '@/hooks/use-theme';
-
-const HEIGHT = 30;
 
 function hexToRgba(hex: string, alpha: number): string {
   const h = hex.replace('#', '');
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: HEIGHT,
-    zIndex: 10,
+    height: NOTE_LIST_FADE_HEIGHT,
+    zIndex: LAYER_LIST_FADE,
   },
 });

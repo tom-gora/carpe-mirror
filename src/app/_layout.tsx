@@ -2,15 +2,16 @@ import {
   DarkTheme,
   DefaultTheme,
   ThemeProvider as RouterThemeProvider,
-} from 'expo-router';
-import { StyleSheet, useColorScheme, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "expo-router";
+import { StyleSheet, useColorScheme, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import AppTabs from '@/components/app-tabs';
-import { Logo } from '@/components/brand/logo';
-import { SyncProvider } from '@/components/sync-provider';
-import { ThemeProvider } from '@/components/theme-provider';
-import { BrandSpace, Spacing } from '@/constants/theme';
+import AppTabs from "@/components/app-tabs";
+import { Logo } from "@/components/brand/logo";
+import { SyncProvider } from "@/components/sync-provider";
+import { ThemeProvider } from "@/components/theme-provider";
+import { BrandSpace, Spacing } from "@/constants/theme";
+import { LAYER_LOGO } from "@/constants/layers";
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -18,7 +19,9 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <RouterThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <RouterThemeProvider
+        value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
+      >
         <SyncProvider>
           {/*
             The logo lives here, above the tab navigator, rather than in
@@ -29,7 +32,8 @@ export default function RootLayout() {
           <View style={styles.root}>
             <View
               style={[styles.logoSlot, { top: insets.top + BrandSpace.top }]}
-              pointerEvents="none">
+              pointerEvents="none"
+            >
               <Logo width={BrandSpace.width} />
             </View>
 
@@ -46,8 +50,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   logoSlot: {
-    position: 'absolute',
-    left: Spacing.three,
-    zIndex: 100,
+    position: "absolute",
+    left: Spacing.four,
+    zIndex: LAYER_LOGO,
   },
 });

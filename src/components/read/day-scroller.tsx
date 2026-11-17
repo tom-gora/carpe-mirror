@@ -20,9 +20,13 @@ import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import type { NoteDay } from "@/data/notes";
+import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
-const ITEM_HEIGHT = 44;
+// The row is the 32pt date (lineHeight 38) with the note count underneath
+// (lineHeight 15), so the slot has to be at least 53 tall or the count gets
+// clipped. 56 leaves a little air.
+const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 1;
 
 export type DayScrollerProps = {
@@ -124,20 +128,25 @@ const styles = StyleSheet.create({
     width: 190,
   },
   wheel: {
-    marginBlockStart: 4,
-    width: "102%",
+    // Exactly the wrapper's width, so the date lands on the same right edge as
+    // the other screens' headings. The old 102% overflowed to the right and
+    // pulled the text ~10px short of it.
+    width: "100%",
   },
   row: {
     alignItems: "flex-end",
     justifyContent: "center",
   },
   label: {
-    fontSize: 32,
-    lineHeight: 22,
+    ...Typography.headline,
+    // The line box has to be at least as tall as the glyphs. At 22 the box was
+    // smaller than the 32pt text, which crushed the row and pushed the count
+    // out of the bottom.
+    letterSpacing: 0,
   },
   count: {
-    fontSize: 12,
-    lineHeight: 15,
+    ...Typography.noteCount,
+    letterSpacing: 0,
     opacity: 0.7,
   },
 });

@@ -23,6 +23,7 @@ import {
 import { StyleSheet, View } from "react-native";
 
 import { useThemeContext } from "@/components/theme-provider";
+import { SEGMENTED_ROW_HEIGHT } from "@/constants/layout";
 import type { ThemePreference } from "@/data/settings";
 
 const OPTIONS: { value: ThemePreference; label: string }[] = [
@@ -61,7 +62,7 @@ export function ThemeSegmented() {
 
 const styles = StyleSheet.create({
   wrap: {
-    height: 48,
+    height: SEGMENTED_ROW_HEIGHT,
     width: "100%",
   },
   host: {

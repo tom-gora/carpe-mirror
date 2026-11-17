@@ -5,6 +5,7 @@ import { ThemeSegmented } from "@/components/settings/theme-segmented";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BrandSpace, Spacing } from "@/constants/theme";
+import { Typography } from "@/constants/typography";
 
 /**
  * App settings.
@@ -32,9 +33,7 @@ export default function SettingsScreen() {
         ]}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <ThemedText type="title" style={styles.title}>
-          Settings
-        </ThemedText>
+        <ThemedText style={styles.title}>Settings</ThemedText>
 
         <ThemedText themeColor="primary" style={styles.sectionHeader}>
           Appearance
@@ -58,17 +57,14 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   title: {
-    // Material's large top-app-bar title is a little smaller than the 48pt
-    // display size used elsewhere in the app. It is pushed to the right so it
-    // clears the logo.
-    fontSize: 32,
-    lineHeight: 40,
+    // The screen title — the paragon that Home and Read align to. Pushed to
+    // the right so it clears the logo on the left.
+    ...Typography.title,
     marginBottom: Spacing.two,
     textAlign: "right",
   },
   sectionHeader: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...Typography.small,
     fontWeight: 700,
     letterSpacing: 0.1,
     marginTop: Spacing.four,
@@ -78,8 +74,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   groupLabel: {
-    fontSize: 16,
-    lineHeight: 24,
+    ...Typography.body,
     fontWeight: 500,
   },
 });

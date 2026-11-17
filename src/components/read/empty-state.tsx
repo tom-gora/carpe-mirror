@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/constants/theme';
+import { Typography } from '@/constants/typography';
 
 export function ReadEmptyState() {
   const theme = useTheme();
@@ -49,24 +50,21 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    ...Typography.emptyTitle,
     fontWeight: '600',
   },
   body: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...Typography.emptyBody,
     textAlign: 'center',
   },
   button: {
     marginTop: Spacing.three,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
-    borderRadius: 24,
+    borderRadius: Spacing.four,
   },
   buttonText: {
-    fontSize: 15,
-    lineHeight: 20,
+    ...Typography.emptyButton,
     fontWeight: '600',
   },
   pressed: {
