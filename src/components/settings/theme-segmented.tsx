@@ -7,10 +7,8 @@
  *
  * Order is System / Dark / Light, matching the platform convention.
  *
- * The whole row sits inside a `Host` so the Compose children get their
- * Material theme. The `Host`'s `colorScheme` is pinned to the app's effective
- * scheme — otherwise an explicit 'light' preference on a dark system would
- * show a dark segmented control.
+ * The Host's `colorScheme` is pinned to the app's effective scheme — otherwise
+ * an explicit 'light' preference on a dark system would show a dark control.
  */
 
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
@@ -39,7 +37,7 @@ export function ThemeSegmented() {
     // The wrapping View gives the Host a definite width — `alignSelf: stretch`
     // alone isn't enough when the segmented row uses `fillMaxWidth`, because
     // the native Host measures its child against whatever width the parent
-    // View resolves to, and a `gap`-only parent has no constraint to resolve.
+    // View resolves to.
     <View style={styles.wrap}>
       <Host colorScheme={scheme} matchContents style={styles.host}>
         <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>

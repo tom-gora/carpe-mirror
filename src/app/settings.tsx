@@ -57,8 +57,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   title: {
-    // The screen title — the paragon that Home and Read align to. Pushed to
-    // the right so it clears the logo on the left.
+    // The screen title, pushed to the right so it clears the logo on the left.
     ...Typography.title,
     marginBottom: Spacing.two,
     textAlign: "right",

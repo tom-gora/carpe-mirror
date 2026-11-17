@@ -2,8 +2,7 @@
  * The carpe logo: a raised hand with the wordmark running across its palm.
  *
  * The hand keeps its own gradient. The wordmark takes the app's foreground
- * colour, so it reads correctly in both light and dark mode - the letters are
- * the text colour of whatever screen they sit on.
+ * colour, so it reads correctly in both light and dark mode.
  *
  * The wordmark also picks up a stroke of the same colour, baked into the SVG
  * in Inkscape. It thickens the letterforms enough that they read at small
@@ -14,8 +13,7 @@
  * as an image file so the wordmark can be coloured from the theme.
  *
  * `react-native-svg` does not parse the namespace-tagged attributes Inkscape
- * exports (`sodipodi:nodetypes`, `inkscape:*`, `rdf:*`, etc.), so the paths
- * here are kept minimal — only `d` and `fill` (or `stroke`). The `<G>`
+ * exports, so the paths here are kept to `d`, `fill` and `stroke`. The `<G>`
  * wrapper carries the slight translation Inkscape applied to the artwork.
  */
 
@@ -28,10 +26,7 @@ export type LogoProps = {
   width?: number;
 };
 
-/**
- * The artwork's bounds: the hand on the left, the wordmark running off to
- * the right across the palm.
- */
+/** The artwork's bounds: the hand on the left, the wordmark to the right. */
 const VIEWBOX = "513 310.3 937 911.3";
 
 /** Width per unit of height. */

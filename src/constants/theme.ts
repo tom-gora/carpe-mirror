@@ -5,10 +5,6 @@
  * app picks up the user's wallpaper colours the way native apps do. On older
  * Android versions and on web there is no such palette, and the static
  * fallback below is used instead.
- *
- * The shape is deliberately small: the keys the app actually uses. The first
- * five are the everyday surface and text roles; the rest are the accent
- * roles the Material-styled settings screen needs.
  */
 
 import { Platform } from 'react-native';
@@ -43,9 +39,8 @@ export type ThemeColors = {
  * The fallback palette.
  *
  * Used when the device cannot produce a Material palette (Android below 12,
- * or web). Near-black and near-white, which suits an interstitial journal.
- * The accent colours are the Material 3 baseline, so the fallback still looks
- * like a Material app rather than a grey one.
+ * or web). The accent colours are the Material 3 baseline, so the fallback
+ * still looks like a Material app rather than a grey one.
  */
 export const FallbackColors: Record<'light' | 'dark', ThemeColors> = {
   light: {
@@ -128,13 +123,9 @@ export const BrandSpace = {
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {

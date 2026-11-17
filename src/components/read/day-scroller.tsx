@@ -7,9 +7,7 @@
  * jump around in.
  *
  * Only days that actually have notes are in the wheel, so there is no way to
- * select an empty day. The list of days comes from the local database, which
- * is the app's state; the server is only reconciled with it, never read for
- * display.
+ * select an empty day.
  */
 
 import {
@@ -25,7 +23,7 @@ import { useTheme } from "@/hooks/use-theme";
 
 // The row is the 32pt date (lineHeight 38) with the note count underneath
 // (lineHeight 15), so the slot has to be at least 53 tall or the count gets
-// clipped. 56 leaves a little air.
+// clipped.
 const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 1;
 
@@ -43,7 +41,6 @@ export function DayScroller({ days, value, onChange }: DayScrollerProps) {
   // when the days themselves change. A new array with the same days would
   // make the wheel re-measure mid-scroll.
   const dayKeys = days.map((day) => day.key).join("|");
-
   const items = useMemo<WheelItem<string>[]>(
     () =>
       days.map((day) => ({
@@ -64,9 +61,8 @@ export function DayScroller({ days, value, onChange }: DayScrollerProps) {
   if (items.length === 0) return null;
 
   return (
-    // The wheel takes the full width of the screen. Left to size itself the
-    // picker clamps to its longest label and clips the text — and which label
-    // is longest depends on the font, which the user can change.
+    // The wheel has no intrinsic width, so it is given one. Left to size
+    // itself the picker clamps to its longest label and clips the text.
     <View style={styles.wrap}>
       <WheelPicker
         items={items}
@@ -123,14 +119,12 @@ function formatDay(key: string): string {
 const styles = StyleSheet.create({
   wrap: {
     // A fixed width, so the header row's `justifyContent: flex-end` can push
-    // the wheel to the right and clear the logo on the left. The wheel has no
-    // intrinsic width of its own, so it has to be given one.
+    // the wheel to the right and clear the logo on the left.
     width: 190,
   },
   wheel: {
-    // Exactly the wrapper's width, so the date lands on the same right edge as
-    // the other screens' headings. The old 102% overflowed to the right and
-    // pulled the text ~10px short of it.
+    // Exactly the wrapper's width, so the date lands on the same right edge
+    // as the other screens' headings.
     width: "100%",
   },
   row: {
@@ -139,9 +133,6 @@ const styles = StyleSheet.create({
   },
   label: {
     ...Typography.headline,
-    // The line box has to be at least as tall as the glyphs. At 22 the box was
-    // smaller than the 32pt text, which crushed the row and pushed the count
-    // out of the bottom.
     letterSpacing: 0,
   },
   count: {

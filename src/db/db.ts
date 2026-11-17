@@ -3,26 +3,13 @@ import * as SQLite from 'expo-sqlite';
 const DATABASE_NAME = 'carpe.db';
 
 /**
- * Notes are immutable: an interstitial journal entry is written once and its
- * content never changes. The only thing that can happen to one is that it
- * gets deleted — and even then the row stays, marked, so the deletion can
- * travel to the other clients.
+ * Notes are immutable: a journal entry is written once and its content never
+ * changes. The only thing that can happen to one is that it gets deleted —
+ * and even then the row stays, marked, so the deletion can travel to the
+ * other clients.
  *
- *   id      client-generated UUID, used only for dedup
- *   ts      Unix epoch milliseconds, written by the client
- *   body    the text as typed
- *   synced  0 = the server has not accepted this row yet
- *           1 = the server has it, alive or deleted
- *   deleted 0 = the note is alive
- *           1 = the note has been deleted; it is never displayed, and it is
- *               never pushed back as a live note
- *
- * The server's table has the same shape, minus `synced` — that flag is
- * about the relationship between the two copies, so it only exists on this
- * side.
- *
- * Settings are plain key/value rows, separate from notes because notes are
- * immutable and settings are not.
+ * The server's table has the same shape, minus `synced` — that flag is about
+ * the relationship between the two copies, so it only exists on this side.
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS notes (
@@ -52,10 +39,7 @@ const MIGRATIONS = [
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-/**
- * Opens the database once per app run and makes sure the schema exists.
- * `CREATE TABLE IF NOT EXISTS` keeps this idempotent across hot reloads.
- */
+/** Opens the database once per app run. */
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
@@ -73,14 +57,14 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
  *
  * Each one is attempted and its failure ignored: SQLite has no
  * "ADD COLUMN IF NOT EXISTS", so the error of "the column is already there"
- * is the normal case for a fresh database and is not a problem.
+ * is the normal case for a fresh database.
  */
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   for (const statement of MIGRATIONS) {
     try {
       await db.runAsync(statement);
     } catch {
-      // Already applied, or not applicable to this database.
+      // Already applied.
     }
   }
 }
@@ -91,8 +75,6 @@ let dbSync: SQLite.SQLiteDatabase | null = null;
  * Synchronous accessor, for the few places that must not wait a tick before
  * reading a value — currently the theme preference, which would otherwise
  * flash the wrong colours on startup.
- *
- * This is a separate connection to the same file, opened once and cached.
  */
 export function getDbSync(): SQLite.SQLiteDatabase {
   if (!dbSync) {

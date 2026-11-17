@@ -34,8 +34,7 @@ const SyncContext = createContext<SyncContextValue | null>(null);
  * There is no polling timer. The WebSocket is the push channel; the other
  * triggers cover the cases where it is not connected.
  */
-export function SyncProvider({ children }: { children: ReactNode }) {
-  const listenersRef = useRef(new Set<() => void>());
+export function SyncProvider({ children }: { children: ReactNode }) {  const listenersRef = useRef(new Set<() => void>());
 
   const notify = useCallback(() => {
     for (const listener of listenersRef.current) {
@@ -62,11 +61,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const events = createEventsClient(
       // Connected or reconnected: catch up on anything we missed.
       () => syncNowRef.current(),
-      // The server says the notes changed.
+      // The server says the notes changed. Our own write is not news to us,
+      // so there is nothing to fetch for it.
       () => {
-        // The server broadcasts to every client, including whoever caused
-        // the change. Our own write is not news to us, so there is nothing
-        // to fetch for it.
         if (isOwnPoke()) {
           debug.log('sync', 'poke was our own write, ignoring');
           return;
@@ -90,13 +87,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // One sweep on app start: pull everything the server has.
-  //
-  // The local database is the app's state — the server is the durable replica
-  // of it. A sweep makes sure the two agree, which is what fills in the list
-  // of days after a reinstall or a wipe, and it also brings today's notes
-  // down. Every other trigger only touches today, because today is the only
-  // day that can still change.
+  /**
+   * One sweep on app start: pull everything the server has.
+   *
+   * The local database is the app's state — the server is the durable replica
+   * of it. A sweep makes sure the two agree, which is what fills in the list
+   * of days after a reinstall or a wipe. Every other trigger only touches
+   * today, because today is the only day that can still change.
+   */
   useEffect(() => {
     debug.log('sync', 'app start — sweeping the whole history');
     void runSync('all').then((result) => {

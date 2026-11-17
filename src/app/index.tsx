@@ -57,7 +57,6 @@ export default function HomeScreen() {
     // The database read is async, so this does not setState synchronously
     // during render. The flag guards against setting state after unmount.
     let cancelled = false;
-
     (async () => {
       const { from, to } = localDayBounds();
       const loaded = await listNotesForDay(from, to);
@@ -213,8 +212,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     // Keeps the date clear of the logo, which overlaps from the left. The
     // logo is 72pt wide and starts at Spacing.three, so 16 + 72 + a gap is
-    // all that is actually needed — the old 140 starved the headline and
-    // wrapped it onto two lines.
+    // all that is needed.
     marginLeft: 100,
     // The headline must stay on one line even when the weekday is long.
     flexShrink: 0,

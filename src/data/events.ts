@@ -5,10 +5,9 @@ import { eventsUrl } from '@/data/remote';
  * The reconnect delays, in milliseconds.
  *
  * The first few are quick because the common case is the server restarting
- * during development, and we want to notice within seconds. After that we
- * settle into a slow idle retry: the WebSocket is only a push channel, not
- * the sync mechanism itself, so a long offline spell is not a correctness
- * problem — it just means changes made elsewhere are noticed a bit later.
+ * during development. After that we settle into a slow idle retry: the
+ * WebSocket is only a push channel, not the sync mechanism itself, so a long
+ * offline spell is not a correctness problem.
  */
 const RECONNECT_DELAYS = [
   1_000,
@@ -34,6 +33,7 @@ export type EventsClient = {
   /** Stops connecting and closes the current socket. */
   stop: () => void;
 };
+
 /**
  * Opens the server's event stream.
  *
@@ -42,14 +42,10 @@ export type EventsClient = {
  *
  * `onPoke` fires when the server says the notes changed.
  *
- * This is a thin wrapper over React Native's built-in `WebSocket`. There is
- * no Expo-recommended WebSocket package, and the built-in is a stable,
- * documented RN global, so there is nothing to install.
+ * Two quirks of React Native's built-in WebSocket are handled here:
  *
- * Two quirks of the built-in are handled here:
- *
- *  - React Native 0.88 can deliver an `onmessage` that arrives after
- *    `close()` was called. A `closed` flag makes us ignore those.
+ *  - RN 0.88 can deliver an `onmessage` that arrives after `close()` was
+ *    called. A `closed` flag makes us ignore those.
  *  - There is no connect timeout on iOS, so a blackholed host can leave the
  *    socket in CONNECTING forever. The watchdog closes it and retries.
  */
@@ -124,7 +120,6 @@ export function createEventsClient(
     };
 
     socket.onmessage = (event) => {
-      // Ignore anything that arrives after we closed the socket.
       if (closed) return;
 
       try {

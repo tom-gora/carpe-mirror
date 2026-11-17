@@ -2,9 +2,7 @@
  * The composer's two actions: Clear and Add.
  *
  * Both are native `@expo/ui` Jetpack Compose buttons, so they pick up the
- * Material 3 emphasis hierarchy and the device's Material You palette the
- * way Android's own apps do — including the ripple and the correct touch
- * target.
+ * Material 3 emphasis hierarchy and the device's Material You palette.
  *
  * `Add` is the primary action, so it is a filled button. `Clear` is
  * secondary, so it is a text button with no fill.
@@ -43,8 +41,7 @@ export function ComposerButtons({ onAdd, onClear, canAdd }: ComposerButtonsProps
     <View style={styles.row}>
       {/*
         Each button gets its own Host. `matchContents` lets the Host size
-        itself to the Compose content, so the button hugs its label instead
-        of stretching — the row's `flex-end` pushes them to the right.
+        itself to the Compose content, so the button hugs its label.
       */}
       <Host colorScheme={scheme} matchContents>
         <TextButton onClick={onClear}>

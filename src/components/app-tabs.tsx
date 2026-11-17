@@ -5,16 +5,13 @@ import { useTheme } from '@/hooks/use-theme';
 /**
  * The bottom tab bar.
  *
- * Three tabs: Write, Read, Settings. The icons are the SVGs chosen for the
- * app, rendered to template PNGs at three densities so the tab bar can tint
- * them with the theme. `renderingMode="template"` lets the OS swap the
- * black fill for the theme's text colour.
+ * Three tabs: Write, Read, Settings. The icons are rendered to template PNGs
+ * at three densities so the tab bar can tint them with the theme.
  *
  * The `name` of the first tab stays `"index"` because the Write screen's
  * route file is still `index.tsx` — the rename is purely a label change.
  */
 export default function AppTabs() {
-  // The same resolved palette the screens use, so the tab bar matches.
   const colors = useTheme();
 
   return (

@@ -3,11 +3,7 @@
  *
  * A double chevron, drawn as an SVG so it picks up the theme colour and
  * scales cleanly. The fill is the secondary-text token at 70% opacity, the
- * same effective colour as the day count underneath the date — they belong
- * to the same typographic register.
- *
- * `react-native-svg` is already a dependency for the brand logo, so this
- * adds no new packages.
+ * same effective colour as the day count underneath the date.
  */
 
 import Svg, { Path } from "react-native-svg";

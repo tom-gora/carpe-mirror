@@ -24,7 +24,7 @@ import {
  *
  * Everything here comes from the local database. The server is reconciled
  * with it by the sync layer, but it is never read for display — so this
- * screen works entirely offline and never waits for the network.
+ * screen works entirely offline.
  *
  * Unlike the Home screen, the list is *not* inverted: this is a view of
  * something that already happened, so it reads top to bottom in the order
@@ -48,11 +48,13 @@ export default function ReadScreen() {
     setSelectedKey(key);
   }, []);
 
-  // Loads the days and the notes of the selected day in one go.
-  //
-  // The selection is kept on the same day if that day still exists; if it
-  // does not — because the day was never there, or because a sync brought in
-  // a newer day — the newest day is selected instead.
+  /**
+   * Loads the days and the notes of the selected day in one go.
+   *
+   * The selection is kept on the same day if that day still exists; if it
+   * does not — because the day was never there, or because a sync brought in
+   * a newer day — the newest day is selected instead.
+   */
   const refresh = useCallback(async (keep?: string | null) => {
     const available = await listDaysWithNotes();
     setDays(available);
@@ -81,8 +83,6 @@ export default function ReadScreen() {
 
   // Load once on mount.
   useEffect(() => {
-    // The database read is async, so this does not setState synchronously
-    // during render.
     let cancelled = false;
 
     void (async () => {
@@ -95,12 +95,13 @@ export default function ReadScreen() {
     };
   }, [refresh]);
 
-  // Re-read when a sync changes something. The current selection is kept.
-  //
-  // The selection lives in a ref so that this effect does not have to
-  // re-subscribe every time the user picks a different day — and, more
-  // importantly, so that selecting a day never re-runs the mount load, which
-  // would snap the wheel back to the newest day.
+  /**
+   * Re-read when a sync changes something. The current selection is kept.
+   *
+   * The selection lives in a ref so this effect does not re-subscribe every
+   * time the user picks a different day — and so that selecting a day never
+   * re-runs the mount load, which would snap the wheel back to the newest day.
+   */
   useEffect(
     () =>
       onChanged(() => {
@@ -145,9 +146,8 @@ export default function ReadScreen() {
       >
         {/*
           The logo is drawn over the whole tab navigator, so it is in the same
-          place on every tab. The day wheel is pushed right to clear it.
-          The scroll hint is a static indicator to the left of the wheel,
-          shown only when there is somewhere to scroll to.
+          place on every tab. The day wheel is pushed right to clear it. The
+          scroll hint is shown only when there is somewhere to scroll to.
         */}
         {days.length > 1 && (
           <View style={styles.scrollHintSlot}>
@@ -191,8 +191,8 @@ const styles = StyleSheet.create({
   scrollHintSlot: {
     // Sits to the left of the wheel. `alignItems: center` on the header row
     // centres the hint against the 56pt wheel slot, which is taller than the
-    // 32pt date's 38pt line box, so the chevron sits a few pixels below the
-    // date's optical centre. The negative top margin pulls it back up.
+    // 32pt date's 38pt line box, so the chevron would sit a few pixels below
+    // the date's optical centre. The negative top margin pulls it back up.
     marginTop: -12,
     marginRight: 10,
   },

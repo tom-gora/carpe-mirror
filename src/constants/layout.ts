@@ -2,9 +2,7 @@
  * Layout dimensions that are not part of the spacing scale.
  *
  * `Spacing` is for the rhythm between elements. These are sizes of elements
- * themselves: the width of a timestamp column, the height of a text area.
- * Keeping them in one place means the answer to "how wide is the timestamp
- * column?" is a single import, not a number buried in a style sheet.
+ * themselves.
  */
 
 /** Width of the timestamp column in note rows — enough for "00:00" tabular. */

@@ -44,10 +44,9 @@ export function eventsUrl(): string {
  * `from` is inclusive, `to` is exclusive — both epoch milliseconds. The
  * caller decides what "a range" means; the server does no timezone maths.
  *
- * Both the live notes and the deleted ones come back. The client needs the
- * deleted ones to apply the deletion locally — without them a stale client
- * would keep showing a note the server has already removed, and would push it
- * back.
+ * The deleted notes come back too. The client needs them to apply the
+ * deletion locally — without them a stale client would keep showing a note
+ * the server has already removed, and would push it back.
  *
  * Returns an empty list on any failure. Sync must never be able to break the
  * app, so a failed fetch is indistinguishable from "nothing to add".
@@ -138,9 +137,9 @@ export async function postNote(note: RemoteNote): Promise<{
  * The server keeps the row and marks it, so the deletion travels to the
  * other clients on their next pull.
  *
- * Returns whether the server accepted it. A 404 means the server does not
- * have the note at all, which for our purposes is the same thing as the
- * deletion being accepted — the note is gone either way.
+ * A 404 means the server does not have the note at all, which for our
+ * purposes is the same thing as the deletion being accepted — the note is
+ * gone either way.
  */
 export async function deleteNote(id: string): Promise<boolean> {
   const base = apiUrl();
@@ -149,7 +148,6 @@ export async function deleteNote(id: string): Promise<boolean> {
   try {
     const response = await fetch(`${base}/notes/${id}`, { method: 'DELETE' });
     if (response.status === 404) {
-      // The server never had it. The note is gone either way.
       return true;
     }
     if (!response.ok) {

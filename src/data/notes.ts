@@ -13,11 +13,11 @@ export type Note = {
 };
 
 /**
- * Every note belonging to one local calendar day.
+ * The bounds of one local calendar day.
  *
- * The day boundary is computed here, on the device, from the current timezone.
- * The database stores plain epoch milliseconds and knows nothing about days or
- * timezones — travel somewhere and "today" moves with you.
+ * Computed on the device from the current timezone — the database stores
+ * plain epoch milliseconds and knows nothing about days, so travel somewhere
+ * and "today" moves with you.
  */
 export function localDayBounds(now: Date = new Date()): { from: number; to: number } {
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -41,12 +41,7 @@ export async function listNotesForDay(
   );
 }
 
-/**
- * One calendar day that has notes in it.
- *
- * `key` is the local date as 'YYYY-MM-DD' — it is stable, sorts correctly,
- * and identifies the day regardless of how the boundaries are computed.
- */
+/** One calendar day that has notes in it. */
 export type NoteDay = {
   /** The local date, as 'YYYY-MM-DD'. */
   key: string;
@@ -62,10 +57,7 @@ export type NoteDay = {
  * Every local day that has at least one note, newest day first.
  *
  * The days are found in JavaScript rather than in SQL because a "day" is a
- * timezone-aware thing and SQLite has no timezone-aware date grouping. The
- * timestamps are read once and bucketed with the same local-midnight rule the
- * rest of the app uses, so the days always line up with what the Home screen
- * calls "today".
+ * timezone-aware thing and SQLite has no timezone-aware date grouping.
  */
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
@@ -105,9 +97,9 @@ export function dayKey(date: Date): string {
 /**
  * Writes a new note.
  *
- * The id is a client-generated UUID so that pushing the same note to the
- * server twice can never create two notes. The timestamp is taken here, at the
- * moment of writing, because that is the moment the note is about.
+ * The id is a client-generated UUID so that pushing the same note twice can
+ * never create two notes. The timestamp is taken at the moment of writing,
+ * because that is the moment the note is about.
  */
 export async function addNote(body: string): Promise<Note> {
   const db = await getDb();
@@ -134,9 +126,8 @@ export async function addNote(body: string): Promise<Note> {
  * of the ones that are.
  *
  * The id is the identity of a note, so "insert if we do not have it" is a
- * complete and conflict-free union. But a note that the server has marked
- * deleted has to overwrite the live copy the client is holding, so the upsert
- * updates the deleted flag too.
+ * complete and conflict-free union — but a note the server has marked
+ * deleted has to overwrite the live copy the client is holding.
  */
 export async function upsertNotes(notes: Note[]): Promise<void> {
   if (notes.length === 0) return;
@@ -161,9 +152,8 @@ export async function upsertNotes(notes: Note[]): Promise<void> {
 /**
  * Marks notes as deleted.
  *
- * The body is kept. A deleted note is still a note that existed, and the
- * other clients need to be told it is gone — which works better when the
- * deletion travels as a flag on a row rather than as an absence.
+ * The body is kept: the other clients need to be told the note is gone, and
+ * a deletion travels better as a flag on a row than as an absence.
  */
 export async function markDeleted(ids: string[]): Promise<void> {
   if (ids.length === 0) return;

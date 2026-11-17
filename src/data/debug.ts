@@ -3,7 +3,7 @@
  *
  * When disabled (the default) every call is a no-op — no output, no cost.
  * When enabled, messages are written with console.log, which Expo relays to
- * the Metro terminal, where they appear among Metro's own output.
+ * the Metro terminal.
  *
  * The flag is read from EXPO_PUBLIC_DEBUG, which Expo inlines at bundle
  * time. Changing it therefore needs a Metro restart, not just a reload.
@@ -25,9 +25,7 @@ export const debug = {
     console.log(`[${area}] ${message}`);
   },
 
-  /**
-   * Logs a debug event with extra values, e.g. counts or ids.
-   */
+  /** Logs a debug event with extra values, e.g. counts or ids. */
   logValues(area: string, message: string, values: Record<string, unknown>) {
     if (!enabled) return;
     const detail = Object.entries(values)
