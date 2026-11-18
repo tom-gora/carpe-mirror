@@ -15,6 +15,9 @@ import {
   setCleanupSettings,
   type CleanupSettings,
 } from '@/data/settings';
+import { useTheme } from '@/hooks/use-theme';
+
+import { activeSliderColors, inactiveSliderColors } from './slider-colors';
 
 const LABELS: Record<number, string> = {
   1: '1 day',
@@ -36,6 +39,7 @@ const COMMIT_DEBOUNCE_MS = 1_000;
 
 export function CleanupSection() {
   const { scheme } = useThemeContext();
+  const colors = useTheme();
   const [settings, setSettings] = useState<CleanupSettings>(
     DEFAULT_CLEANUP_SETTINGS,
   );
@@ -170,6 +174,21 @@ export function CleanupSection() {
     [intervalLabel, settings.cleanupEnabled],
   );
 
+  /**
+   * The colours the slider is painted with.
+   *
+   * While cleanup is off the slider is drawn in the colours Material 3 uses
+   * for a disabled control, but it stays interactive: the range can be
+   * chosen before the thing that acts on it is switched on.
+   */
+  const sliderColors = useMemo(
+    () =>
+      settings.cleanupEnabled
+        ? activeSliderColors(colors)
+        : inactiveSliderColors(colors),
+    [colors, settings.cleanupEnabled],
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.row}>
@@ -212,7 +231,7 @@ export function CleanupSection() {
                * which land between the intervals and index past the array.
                */
               steps={CLEANUP_INTERVALS.length - 2}
-              modifiers={[fillMaxWidth()]}
+              colors={sliderColors}              modifiers={[fillMaxWidth()]}
             />
           </Host>
         </View>
