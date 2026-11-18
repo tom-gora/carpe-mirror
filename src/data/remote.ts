@@ -1,4 +1,6 @@
 import { debug } from '@/data/debug';
+import { noteSettingsWrite } from '@/data/own-poke';
+import type { CleanupSettings } from '@/data/settings';
 
 /**
  * The server's wire format for a note.
@@ -27,7 +29,7 @@ export type RemoteNoteList = {
 export function apiUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
-    debug.log('remote', 'EXPO_PUBLIC_API_URL is not set');
+    debug('remote', 'EXPO_PUBLIC_API_URL is not set');
     return '';
   }
   return raw.replace(/\/+$/, '');
@@ -36,6 +38,47 @@ export function apiUrl(): string {
 /** The WebSocket URL for the server's event stream. */
 export function eventsUrl(): string {
   return apiUrl().replace(/^http/, 'ws') + '/events';
+}
+
+/** Fetches the shared cleanup configuration. */
+export async function fetchSettings(): Promise<CleanupSettings | null> {
+  const base = apiUrl();
+  if (!base) return null;
+
+  try {
+    const response = await fetch(`${base}/settings`);
+    if (!response.ok) return null;
+    return (await response.json()) as CleanupSettings;
+  } catch (error) {
+    debug('remote', 'fetch settings failed', { error: String(error) });
+    return null;
+  }
+}
+
+/** Updates the shared cleanup configuration. */
+export async function putSettings(
+  settings: CleanupSettings,
+): Promise<CleanupSettings | null> {
+  const base = apiUrl();
+  if (!base) return null;
+
+  // The server broadcasts every change to every client, including this one.
+  // Marking the write as ours keeps this client from reacting to its own
+  // broadcast — a reaction would sync, and a sync runs the cleanup.
+  noteSettingsWrite();
+
+  try {
+    const response = await fetch(`${base}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as CleanupSettings;
+  } catch (error) {
+    debug('remote', 'put settings failed', { error: String(error) });
+    return null;
+  }
 }
 
 /**
@@ -60,7 +103,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
   try {
     const response = await fetch(url);
     if (!response.ok) {
-      debug.logValues('remote', 'fetch notes failed', {
+      debug('remote', 'fetch notes failed', {
         status: response.status,
         url,
       });
@@ -68,7 +111,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
     }
 
     const list = (await response.json()) as RemoteNoteList;
-    debug.logValues('remote', 'fetched notes', {
+    debug('remote', 'fetched notes', {
       live: list.notes?.length ?? 0,
       deleted: list.deleted?.length ?? 0,
     });
@@ -77,7 +120,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
       deleted: list.deleted ?? [],
     };
   } catch (error) {
-    debug.logValues('remote', 'fetch notes errored', { error: String(error) });
+    debug('remote', 'fetch notes errored', { error: String(error) });
     return { notes: [], deleted: [] };
   }
 }
@@ -108,22 +151,22 @@ export async function postNote(note: RemoteNote): Promise<{
     });
 
     if (response.status === 409) {
-      debug.logValues('remote', 'note is deleted on the server', { id: note.id });
+      debug('remote', 'note is deleted on the server', { id: note.id });
       return { accepted: false, deleted: true };
     }
 
     if (!response.ok) {
-      debug.logValues('remote', 'post note failed', {
+      debug('remote', 'post note failed', {
         status: response.status,
         id: note.id,
       });
       return { accepted: false, deleted: false };
     }
 
-    debug.logValues('remote', 'posted note', { id: note.id, ts: note.ts });
+    debug('remote', 'posted note', { id: note.id, ts: note.ts });
     return { accepted: true, deleted: false };
   } catch (error) {
-    debug.logValues('remote', 'post note errored', {
+    debug('remote', 'post note errored', {
       id: note.id,
       error: String(error),
     });
@@ -151,17 +194,17 @@ export async function deleteNote(id: string): Promise<boolean> {
       return true;
     }
     if (!response.ok) {
-      debug.logValues('remote', 'delete note failed', {
+      debug('remote', 'delete note failed', {
         status: response.status,
         id,
       });
       return false;
     }
 
-    debug.logValues('remote', 'deleted note', { id });
+    debug('remote', 'deleted note', { id });
     return true;
   } catch (error) {
-    debug.logValues('remote', 'delete note errored', {
+    debug('remote', 'delete note errored', {
       id,
       error: String(error),
     });

@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CleanupSection } from "@/components/settings/cleanup-section";
 import { ThemeSegmented } from "@/components/settings/theme-segmented";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -42,6 +43,14 @@ export default function SettingsScreen() {
         <View style={styles.group}>
           <ThemedText style={styles.groupLabel}>Theme</ThemedText>
           <ThemeSegmented />
+        </View>
+
+        <ThemedText themeColor="primary" style={styles.sectionHeader}>
+          Scheduled cleanup
+        </ThemedText>
+
+        <View style={styles.group}>
+          <CleanupSection />
         </View>
       </ScrollView>
     </ThemedView>

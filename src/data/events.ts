@@ -78,7 +78,7 @@ export function createEventsClient(
       RECONNECT_DELAYS[Math.min(attempt, RECONNECT_DELAYS.length - 1)];
     attempt += 1;
 
-    debug.logValues('ws', 'reconnecting in', { delayMs: delay });
+    debug('ws', 'reconnecting in', { delayMs: delay });
     reconnectTimer = setTimeout(connect, delay);
   };
 
@@ -87,7 +87,7 @@ export function createEventsClient(
 
     const url = eventsUrl();
     if (!url) {
-      debug.log('ws', 'no server url, not connecting');
+      debug('ws', 'no server url, not connecting');
       return;
     }
 
@@ -96,14 +96,14 @@ export function createEventsClient(
     try {
       socket = new WebSocket(url);
     } catch (error) {
-      debug.logValues('ws', 'could not open socket', { error: String(error) });
+      debug('ws', 'could not open socket', { error: String(error) });
       scheduleReconnect();
       return;
     }
 
     connectTimer = setTimeout(() => {
       if (socket && socket.readyState !== 1) {
-        debug.logValues('ws', 'connect timed out', {
+        debug('ws', 'connect timed out', {
           readyState: socket.readyState,
         });
         socket.close();
@@ -113,7 +113,7 @@ export function createEventsClient(
     socket.onopen = () => {
       clearTimers();
       attempt = 0;
-      debug.log('ws', 'connected');
+      debug('ws', 'connected');
       // A fresh connection — including a reconnect — is the moment to catch
       // up on anything that changed while we were not listening.
       onConnected();
@@ -125,18 +125,18 @@ export function createEventsClient(
       try {
         const payload = JSON.parse(String(event.data)) as { type?: string };
         if (payload.type === EVENT_DATA_CHANGED) {
-          debug.log('ws', 'data changed');
+          debug('ws', 'data changed');
           onPoke();
         }
       } catch (error) {
-        debug.logValues('ws', 'bad message', { error: String(error) });
+        debug('ws', 'bad message', { error: String(error) });
       }
     };
 
     socket.onerror = () => {
       // The error event carries nothing useful across platforms. The close
       // event that follows is what we actually act on.
-      debug.log('ws', 'error');
+      debug('ws', 'error');
     };
 
     socket.onclose = () => {
@@ -144,7 +144,7 @@ export function createEventsClient(
       closed = true;
       socket = null;
       if (!stopped) {
-        debug.log('ws', 'closed, will reconnect');
+        debug('ws', 'closed, will reconnect');
         scheduleReconnect();
       }
     };

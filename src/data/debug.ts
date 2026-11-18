@@ -1,36 +1,35 @@
 /**
- * Debug logging for the app side.
+ * Logging for the app side.
  *
- * When disabled (the default) every call is a no-op — no output, no cost.
- * When enabled, messages are written with console.log, which Expo relays to
- * the Metro terminal.
- *
- * The flag is read from EXPO_PUBLIC_DEBUG, which Expo inlines at bundle
- * time. Changing it therefore needs a Metro restart, not just a reload.
+ * Everything is gated behind EXPO_PUBLIC_DEBUG=1. The flag is inlined at
+ * bundle time, so it is on or off for the whole session — `just app-dev
+ * --debug` starts the environment with it on, without it starts with it off.
  */
 
 const enabled = process.env.EXPO_PUBLIC_DEBUG === '1';
 
-export const debug = {
-  enabled,
+/** Whether logging is on. */
+export const debugEnabled = enabled;
 
-  /**
-   * Logs a debug event.
-   *
-   * @param area  A short tag for the subsystem, e.g. 'sync' or 'ws'.
-   * @param message What happened.
-   */
-  log(area: string, message: string) {
-    if (!enabled) return;
-    console.log(`[${area}] ${message}`);
-  },
+/**
+ * Writes a line to the console.
+ *
+ * @param area  A short tag for the subsystem, e.g. 'sync' or 'cleanup'.
+ * @param message What happened.
+ * @param values Optional key/value pairs appended to the line.
+ */
+export function debug(
+  area: string,
+  message: string,
+  values?: Record<string, unknown>,
+): void {
+  if (!enabled) return;
 
-  /** Logs a debug event with extra values, e.g. counts or ids. */
-  logValues(area: string, message: string, values: Record<string, unknown>) {
-    if (!enabled) return;
-    const detail = Object.entries(values)
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join(' ');
-    console.log(`[${area}] ${message}${detail ? ` (${detail})` : ''}`);
-  },
-};
+  const detail = values
+    ? Object.entries(values)
+        .map(([key, value]) => `${key}=${String(value)}`)
+        .join(' ')
+    : '';
+
+  console.log(`[${area}] ${message}${detail ? ` ${detail}` : ''}`);
+}

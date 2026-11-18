@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 import { debug } from '@/data/debug';
 import { createEventsClient } from '@/data/events';
 import { isOwnPoke, sync as runSync } from '@/data/sync';
+import { scheduleCleanup } from '@/sync/cleanup';
 
 type SyncContextValue = {
   /** Runs a sync pass now. Safe to call at any time. */
@@ -34,7 +35,8 @@ const SyncContext = createContext<SyncContextValue | null>(null);
  * There is no polling timer. The WebSocket is the push channel; the other
  * triggers cover the cases where it is not connected.
  */
-export function SyncProvider({ children }: { children: ReactNode }) {  const listenersRef = useRef(new Set<() => void>());
+export function SyncProvider({ children }: { children: ReactNode }) {
+  const listenersRef = useRef(new Set<() => void>());
 
   const notify = useCallback(() => {
     for (const listener of listenersRef.current) {
@@ -58,16 +60,25 @@ export function SyncProvider({ children }: { children: ReactNode }) {  const lis
   }, [syncNow]);
 
   useEffect(() => {
+    const stopCleanup = scheduleCleanup(notify);
+    return stopCleanup;
+  }, [notify]);
+
+  useEffect(() => {
     const events = createEventsClient(
       // Connected or reconnected: catch up on anything we missed.
-      () => syncNowRef.current(),
+      () => {
+        debug('sync', 'trigger: websocket connected');
+        syncNowRef.current();
+      },
       // The server says the notes changed. Our own write is not news to us,
       // so there is nothing to fetch for it.
       () => {
         if (isOwnPoke()) {
-          debug.log('sync', 'poke was our own write, ignoring');
+          debug('sync', 'poke was our own write, ignoring');
           return;
         }
+        debug('sync', 'trigger: server says notes changed');
         syncNowRef.current();
       }
     );
@@ -76,7 +87,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {  const lis
 
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        debug.log('sync', 'app came to the foreground');
+        debug('sync', 'trigger: app foregrounded');
+        // The sync runs cleanup inside the lock before it pulls, so a
+        // cleanup that came due while the app was in the background is
+        // handled here without a second pass.
         syncNowRef.current();
       }
     });
@@ -85,7 +99,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {  const lis
       subscription.remove();
       events.stop();
     };
-  }, []);
+  }, [notify]);
 
   /**
    * One sweep on app start: pull everything the server has.
@@ -96,7 +110,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {  const lis
    * today, because today is the only day that can still change.
    */
   useEffect(() => {
-    debug.log('sync', 'app start — sweeping the whole history');
+    debug('sync', 'trigger: app start');
     void runSync('all').then((result) => {
       if (result.changed) {
         notify();

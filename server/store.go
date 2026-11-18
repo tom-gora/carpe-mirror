@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -24,12 +26,10 @@ type Note struct {
 }
 
 // ErrDeleted is returned when a write targets a note that has been deleted.
-//
-// The deletion wins. There is no edit mechanism, so nothing legitimate ever
-// tries to write to a deleted note — and if something does, it is a stale
-// client that has not yet learned about the deletion. Refusing is what keeps
-// a deleted note from coming back.
 var ErrDeleted = errors.New("note has been deleted")
+
+// ErrMarkedForCleanup is returned when a write targets a note marked for cleanup.
+var ErrMarkedForCleanup = errors.New("note is marked for cleanup")
 
 // Store is the SQLite-backed note store.
 type Store struct {
@@ -41,7 +41,13 @@ CREATE TABLE IF NOT EXISTS notes (
   id      TEXT    PRIMARY KEY NOT NULL,
   ts      INTEGER NOT NULL,
   body    TEXT    NOT NULL,
-  deleted INTEGER NOT NULL DEFAULT 0
+  deleted INTEGER NOT NULL DEFAULT 0,
+  marked_for_cleanup_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_ts ON notes (ts);
@@ -63,7 +69,54 @@ func OpenStore(path string) (*Store, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
-	return &Store{db: db}, nil
+	if _, err := db.Exec(
+		`ALTER TABLE notes ADD COLUMN marked_for_cleanup_at INTEGER`,
+	); err != nil {
+		// The column already exists on an existing database.
+		if !strings.Contains(err.Error(), "duplicate column name") {
+			db.Close()
+			return nil, fmt.Errorf("migrate notes: %w", err)
+		}
+	}
+
+	store := &Store{db: db}
+	if err := store.anchorCleanupCycle(time.Now()); err != nil {
+		db.Close()
+		return nil, err
+	}
+
+	return store, nil
+}
+
+// anchorCleanupCycle starts the daily cleanup cycle on the day the database
+// is born.
+//
+// A fresh database has no history to sweep and the app was not in use
+// yesterday, so there is nothing to clean up yet. Recording today as the last
+// run means the first real sweep happens at the next midnight, rather than
+// the moment the server starts.
+//
+// The zone is written alongside the date, because the due check compares the
+// recorded zone against the current one and treats a mismatch as due. A date
+// without a zone would read as a mismatch and fire immediately.
+//
+// An existing database is left alone: its cycle is already anchored.
+func (s *Store) anchorCleanupCycle(now time.Time) error {
+	lastRun, err := s.GetSetting(settingCleanupLastRun)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", settingCleanupLastRun, err)
+	}
+	if lastRun != "" {
+		return nil
+	}
+
+	if err := s.SetSetting(settingCleanupLastRun, localDate(now)); err != nil {
+		return err
+	}
+	if err := s.SetSetting(settingCleanupLastZone, localZone(now)); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Store) Close() error {
@@ -83,6 +136,7 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 		`SELECT id, ts, body, deleted
 		   FROM notes
 		  WHERE ts >= ? AND ts < ?
+		    AND marked_for_cleanup_at IS NULL
 		  ORDER BY ts ASC, id ASC`,
 		from, to,
 	)
@@ -125,12 +179,14 @@ func (s *Store) PutNote(n Note) (Note, bool, error) {
 
 	var stored Note
 	var deleted int
+	var markedForCleanupAt sql.NullInt64
 	err := s.db.QueryRow(
-		`INSERT INTO notes (id, ts, body, deleted) VALUES (?, ?, ?, 0)
+		`INSERT INTO notes (id, ts, body, deleted, marked_for_cleanup_at)
+		 VALUES (?, ?, ?, 0, NULL)
 		 ON CONFLICT(id) DO UPDATE SET ts = excluded.ts
-		 RETURNING id, ts, body, deleted`,
+		 RETURNING id, ts, body, deleted, marked_for_cleanup_at`,
 		n.ID, n.TS, n.Body,
-	).Scan(&stored.ID, &stored.TS, &stored.Body, &deleted)
+	).Scan(&stored.ID, &stored.TS, &stored.Body, &deleted, &markedForCleanupAt)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return Note{}, false, errors.New("could not read back the stored note")
@@ -139,9 +195,10 @@ func (s *Store) PutNote(n Note) (Note, bool, error) {
 		return Note{}, false, fmt.Errorf("put note: %w", err)
 	}
 
+	if markedForCleanupAt.Valid {
+		return Note{}, false, ErrMarkedForCleanup
+	}
 	if deleted == 1 {
-		// The row already existed and is deleted. The upsert above touched
-		// only `ts`, so put it back exactly as it was and refuse the write.
 		return Note{}, false, ErrDeleted
 	}
 
@@ -155,7 +212,8 @@ func (s *Store) PutNote(n Note) (Note, bool, error) {
 // report rather than a disappearance. Live queries filter these out.
 func (s *Store) DeleteNote(id string) error {
 	res, err := s.db.Exec(
-		`UPDATE notes SET deleted = 1 WHERE id = ? AND deleted = 0`,
+		`UPDATE notes SET deleted = 1
+		  WHERE id = ? AND deleted = 0 AND marked_for_cleanup_at IS NULL`,
 		id,
 	)
 	if err != nil {
@@ -167,9 +225,62 @@ func (s *Store) DeleteNote(id string) error {
 		return fmt.Errorf("delete note: %w", err)
 	}
 	if n == 0 {
-		// Either it does not exist, or it was already deleted. Both mean the
-		// note is gone as far as the caller is concerned.
 		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// MarkNotesOlderThan marks notes for cleanup and returns how many changed.
+func (s *Store) MarkNotesOlderThan(cutoff int64, markedAt int64) (int64, error) {
+	res, err := s.db.Exec(
+		`UPDATE notes
+		    SET marked_for_cleanup_at = ?
+		  WHERE ts < ? AND marked_for_cleanup_at IS NULL`,
+		markedAt,
+		cutoff,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("mark notes: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// DeleteMarkedBefore permanently removes notes marked before the given time.
+func (s *Store) DeleteMarkedBefore(before int64) (int64, error) {
+	res, err := s.db.Exec(
+		`DELETE FROM notes
+		  WHERE marked_for_cleanup_at IS NOT NULL AND marked_for_cleanup_at < ?`,
+		before,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("delete marked notes: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// GetSetting reads a setting, returning an empty string when it is unset.
+func (s *Store) GetSetting(key string) (string, error) {
+	var value string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read setting %s: %w", key, err)
+	}
+	return value, nil
+}
+
+// SetSetting writes a setting.
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO settings (key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		key,
+		value,
+	)
+	if err != nil {
+		return fmt.Errorf("write setting %s: %w", key, err)
 	}
 	return nil
 }

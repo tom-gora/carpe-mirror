@@ -82,7 +82,7 @@ export default function HomeScreen() {
     if (body.length === 0) return;
 
     const note = await addNote(body);
-    debug.logValues("local", "wrote note", { id: note.id, ts: note.ts });
+    debug("write", "note added", { id: note.id, ts: note.ts });
     setDraft("");
     await refresh();
     syncNow();

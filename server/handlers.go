@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 type server struct {
 	store *Store
 	hub   *hub
+	op    operationLock
 }
 
 // writeJSON writes v as a JSON response with the given status code.
@@ -32,6 +34,11 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+func readBody(r *http.Request) ([]byte, error) {
+	defer r.Body.Close()
+	return io.ReadAll(r.Body)
+}
+
 func mustJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -44,6 +51,50 @@ func mustJSON(v any) []byte {
 // handleHealth is a trivial liveness check.
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	s.op.Lock()
+	settings, err := s.store.CleanupSettings()
+	s.op.Unlock()
+	if err != nil {
+		log.Printf("read settings: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not read settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+// handlePutSettings saves the shared cleanup configuration.
+//
+// It stores the settings and tells the other clients that something changed.
+// It deliberately does not run a cleanup and does not schedule one: the
+// cleanup is driven by the date, and a settings write must never cause a
+// sweep. The next sweep happens at the next midnight the server was already
+// going to sweep at, using whatever interval is stored by then.
+func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "body must be a settings object")
+		return
+	}
+	settings, err := parseCleanupSettings(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	s.op.Lock()
+	err = s.store.SaveCleanupSettings(settings)
+	s.op.Unlock()
+	if err != nil {
+		log.Printf("save settings: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not save settings")
+		return
+	}
+
+	s.hub.broadcast(r.Context(), Event{Type: EventDataChanged})
+	writeJSON(w, http.StatusOK, settings)
 }
 
 // handleListNotes returns the notes in the requested range.
@@ -73,7 +124,9 @@ func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.op.Lock()
 	notes, err := s.store.ListNotes(from, to)
+	s.op.Unlock()
 	if err != nil {
 		log.Printf("list notes: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not read notes")
@@ -119,7 +172,13 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.op.Lock()
 	stored, created, err := s.store.PutNote(note)
+	s.op.Unlock()
+	if errors.Is(err, ErrMarkedForCleanup) {
+		writeError(w, http.StatusConflict, "note is marked for cleanup")
+		return
+	}
 	if errors.Is(err, ErrDeleted) {
 		logDebug("note %s is deleted — refusing the write", note.ID)
 		writeError(w, http.StatusConflict, "note has been deleted")
@@ -154,7 +213,10 @@ func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.store.DeleteNote(id); err != nil {
+	s.op.Lock()
+	err := s.store.DeleteNote(id)
+	s.op.Unlock()
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "no such note")
 			return
@@ -217,6 +279,8 @@ func (h *hub) count() int {
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /settings", s.handleGetSettings)
+	mux.HandleFunc("PUT /settings", s.handlePutSettings)
 	mux.HandleFunc("GET /notes", s.handleListNotes)
 	mux.HandleFunc("POST /notes", s.handlePutNote)
 	mux.HandleFunc("DELETE /notes/{id}", s.handleDeleteNote)

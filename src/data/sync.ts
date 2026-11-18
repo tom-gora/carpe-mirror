@@ -7,7 +7,19 @@ import {
   markSynced,
   upsertNotes,
 } from '@/data/notes';
-import { deleteNote, fetchNotes, postNote } from '@/data/remote';
+import { withOperationLock } from '@/data/operation-lock';
+import { notePush } from '@/data/own-poke';
+import {
+  deleteNote,
+  fetchNotes,
+  fetchSettings,
+  postNote,
+} from '@/data/remote';
+import {
+  setCleanupSettings,
+  type CleanupSettings,
+} from '@/data/settings';
+import { performCleanup } from '@/sync/cleanup';
 
 /**
  * The result of one sync pass.
@@ -32,22 +44,11 @@ export type SyncResult = {
 export type SyncScope = 'today' | 'all';
 
 /**
- * How long after a push the server's broadcast is considered "ours".
+ * Whether a poke from the server was caused by this client's own write.
  *
- * The server broadcasts to every connected client, including the one whose
- * write caused it. The pusher already knows about its own note, so reacting
- * to its own poke would be a wasted round trip. The window is generous
- * because the broadcast can arrive before or after the POST response.
+ * Re-exported here because this is the module the sync path lives in.
  */
-const OWN_POKE_WINDOW_MS = 5_000;
-
-/** When the last push finished, or 0 if there was not one recently. */
-let lastPushAt = 0;
-
-/** Whether a poke from the server was caused by our own write. */
-export function isOwnPoke(): boolean {
-  return Date.now() - lastPushAt < OWN_POKE_WINDOW_MS;
-}
+export { isOwnPoke } from '@/data/own-poke';
 
 /**
  * Pushes every row the server has not accepted yet.
@@ -62,7 +63,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     return { changed: false, pushed: 0 };
   }
 
-  debug.logValues('sync', 'pushing', { count: pending.length });
+  debug('sync', 'pushing', { count: pending.length });
 
   const accepted: string[] = [];
   const deletedRemotely: string[] = [];
@@ -86,14 +87,14 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
 
   if (accepted.length > 0) {
     await markSynced(accepted);
-    lastPushAt = Date.now();
+    notePush();
   }
 
   if (deletedRemotely.length > 0) {
     await markDeleted(deletedRemotely);
   }
 
-  debug.logValues('sync', 'pushed', {
+  debug('sync', 'pushed', {
     sent: accepted.length,
     of: pending.length,
   });
@@ -132,6 +133,7 @@ async function pull(scope: SyncScope): Promise<{
     body: n.body,
     synced: 1,
     deleted: 0,
+    markedForCleanupAt: null,
   }));
 
   const deleted = remote.deleted.map((n) => ({
@@ -140,7 +142,9 @@ async function pull(scope: SyncScope): Promise<{
     body: n.body,
     synced: 1,
     deleted: 1,
+    markedForCleanupAt: null,
   }));
+
 
   if (live.length === 0 && deleted.length === 0) {
     return { changed: false, pulled: 0, serverIds: new Set() };
@@ -155,7 +159,7 @@ async function pull(scope: SyncScope): Promise<{
 
   const after = await countNotesBetween(from, to);
 
-  debug.logValues('sync', 'pulled', {
+  debug('sync', 'pulled', {
     scope,
     live: live.length,
     deleted: deleted.length,
@@ -217,7 +221,7 @@ async function repushOrphans(
     return 0;
   }
 
-  debug.logValues('sync', 'local notes missing from server', {
+  debug('sync', 'local notes missing from server', {
     scope,
     count: orphans.length,
   });
@@ -233,8 +237,8 @@ async function repushOrphans(
   }
 
   if (restored > 0) {
-    debug.logValues('sync', 'restored orphaned notes', { count: restored });
-    lastPushAt = Date.now();
+    debug('sync', 'restored orphaned notes', { count: restored });
+    notePush();
   }
 
   return restored;
@@ -258,11 +262,48 @@ let inFlight: Promise<SyncResult> | null = null;
 export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
   if (inFlight) return inFlight;
 
-  inFlight = runSync(scope).finally(() => {
+  debug('sync', `start (${scope})`);
+
+  inFlight = withOperationLock(async () => {
+    // The shared configuration comes first, so a changed interval applies to
+    // the cleanup that follows.
+    const settings = await refreshSettings();
+    if (settings) {
+      debug('sync', 'settings', {
+        cleanupEnabled: settings.cleanupEnabled,
+        cleanupIntervalDays: settings.cleanupIntervalDays,
+      });
+    } else {
+      debug('sync', 'settings unavailable, using cached values');
+    }
+
+    // Cleanup runs before the pull, so a note that is past the cutoff is
+    // hidden locally even if the server still sends it.
+    //
+    // This is the lock-free worker: the lock is already held here, and
+    // taking it again would deadlock.
+    const cleanup = await performCleanup();
+
+    const result = await runSync(scope);
+    debug('sync', `done (${scope})`, {
+      pushed: result.pushed,
+      pulled: result.pulled,
+      changed: result.changed,
+    });
+    return { ...result, changed: result.changed || cleanup.changed };
+  }).finally(() => {
     inFlight = null;
   });
 
   return inFlight;
+}
+
+/** Refreshes the shared cleanup configuration. */
+export async function refreshSettings(): Promise<CleanupSettings | null> {
+  const settings = await fetchSettings();
+  if (!settings) return null;
+  await setCleanupSettings(settings);
+  return settings;
 }
 
 async function runSync(scope: SyncScope): Promise<SyncResult> {
@@ -278,7 +319,7 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
       deleted: 0,
     };
   } catch (error) {
-    debug.logValues('sync', 'sync failed', { error: String(error) });
+    debug('sync', 'sync failed', { error: String(error) });
     return { changed: false, pushed: 0, pulled: 0, deleted: 0 };
   }
 }
