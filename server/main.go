@@ -57,7 +57,7 @@ func main() {
 
 	cleanupStop := make(chan struct{})
 	defer close(cleanupStop)
-	scheduleCleanup(store, &srv.op, cleanupStop)
+	scheduleCleanup(srv, store, &srv.op, cleanupStop)
 
 	go func() {
 		log.Printf("carpe-server listening on :%s (db: %s)", port, dbPath)
@@ -75,4 +75,9 @@ func main() {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Printf("carpe-server: shutdown: %v", err)
 	}
+
+	// The hub owns the context its broadcasts use, so it has to be closed
+	// after the server stops serving — otherwise a broadcast in flight would
+	// write on a context that outlives the process.
+	srv.hub.close()
 }

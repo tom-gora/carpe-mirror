@@ -18,6 +18,20 @@ const (
 const (
 	defaultCleanupIntervalDays = 30
 	cleanupSettleDelay         = 500 * time.Millisecond
+
+	// cleanupSettingsGrace is how long a sweep waits after the shared
+	// settings were written.
+	//
+	// A sweep and a settings write can otherwise race. The sweep reads the
+	// interval that is stored at the moment it runs, so if the sweep lands
+	// first it uses the OLD interval — and if the user had just raised the
+	// interval to keep more notes, the sweep deletes notes the new setting
+	// would have kept.
+	//
+	// Waiting a moment after a settings write makes the new value the one
+	// the sweep uses. The delay is short enough that the sweep still happens
+	// on the day it is due.
+	cleanupSettingsGrace = 2 * time.Minute
 )
 
 var validCleanupIntervals = map[int]bool{
@@ -95,6 +109,9 @@ func localMidnight(now time.Time, daysAgo int) int64 {
 }
 
 // runCleanup performs one daily cleanup pass.
+//
+// The sweep always uses the interval stored at the moment it runs, and that
+// interval is named in the log line, so a deletion is never a mystery.
 func runCleanup(store *Store, now time.Time) bool {
 	settings, err := store.CleanupSettings()
 	if err != nil {
@@ -154,7 +171,13 @@ func runCleanup(store *Store, now time.Time) bool {
 		return false
 	}
 
-	log.Printf("cleanup: marked %d note(s), removed %d note(s)", marked, removed)
+	// The interval is named, so it is always clear which setting caused the
+	// sweep. An interval of zero means cleanup was off and only the removal
+	// of the previous day's batch happened.
+	log.Printf(
+		"cleanup: marked %d note(s), removed %d note(s) (interval %dd, enabled %t)",
+		marked, removed, settings.CleanupIntervalDays, settings.CleanupEnabled,
+	)
 	return true
 }
 
@@ -166,7 +189,11 @@ func runCleanup(store *Store, now time.Time) bool {
 const cleanupCheckInterval = 5 * time.Minute
 
 // scheduleCleanup checks periodically for a due cleanup pass.
-func scheduleCleanup(store *Store, lock *operationLock, stop <-chan struct{}) {
+//
+// A pass that is due shortly after the settings were written waits for the
+// grace window to pass, so it uses the new interval rather than the one it is
+// replacing.
+func scheduleCleanup(srv *server, store *Store, lock *operationLock, stop <-chan struct{}) {
 	go func() {
 		ticker := time.NewTicker(cleanupCheckInterval)
 		defer ticker.Stop()
@@ -176,6 +203,16 @@ func scheduleCleanup(store *Store, lock *operationLock, stop <-chan struct{}) {
 			case <-stop:
 				return
 			case now := <-ticker.C:
+				if srv.sweepsAreHeld(now) {
+					log.Printf("cleanup: holding, sweeps are paused")
+					continue
+				}
+
+				if srv.settingsJustWritten(now) {
+					log.Printf("cleanup: deferring, settings were just written")
+					continue
+				}
+
 				lock.Lock()
 				if runCleanup(store, now) {
 					time.Sleep(cleanupSettleDelay)
@@ -193,7 +230,6 @@ func runStartupCleanup(store *Store, now time.Time) {
 	}
 	time.Sleep(cleanupSettleDelay)
 }
-
 func parseCleanupSettings(body []byte) (CleanupSettings, error) {
 	settings := CleanupSettings{}
 	if err := json.Unmarshal(body, &settings); err != nil {

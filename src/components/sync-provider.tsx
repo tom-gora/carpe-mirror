@@ -10,7 +10,9 @@ import { AppState } from 'react-native';
 
 import { debug } from '@/data/debug';
 import { createEventsClient } from '@/data/events';
-import { isOwnPoke, sync as runSync } from '@/data/sync';
+import { isOwnNoteEvent, isOwnSettingsEvent } from '@/data/own-poke';
+import { setCleanupSettings, type CleanupSettings } from '@/data/settings';
+import { sync as runSync } from '@/data/sync';
 import { scheduleCleanup } from '@/sync/cleanup';
 
 type SyncContextValue = {
@@ -18,6 +20,10 @@ type SyncContextValue = {
   syncNow: () => void;
   /** Called after a sync pass that changed something. */
   onChanged: (listener: () => void) => () => void;
+  /** Called when the shared settings change on the server. */
+  onSettingsChanged: (
+    listener: (settings: CleanupSettings) => void
+  ) => () => void;
 };
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -37,10 +43,19 @@ const SyncContext = createContext<SyncContextValue | null>(null);
  */
 export function SyncProvider({ children }: { children: ReactNode }) {
   const listenersRef = useRef(new Set<() => void>());
+  const settingsListenersRef = useRef(
+    new Set<(settings: CleanupSettings) => void>(),
+  );
 
   const notify = useCallback(() => {
     for (const listener of listenersRef.current) {
       listener();
+    }
+  }, []);
+
+  const notifySettings = useCallback((settings: CleanupSettings) => {
+    for (const listener of settingsListenersRef.current) {
+      listener(settings);
     }
   }, []);
 
@@ -72,14 +87,33 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         syncNowRef.current();
       },
       // The server says the notes changed. Our own write is not news to us,
-      // so there is nothing to fetch for it.
-      () => {
-        if (isOwnPoke()) {
+      // so there is nothing to fetch for it. The write id says exactly
+      // whether the event was ours — a clock would only guess, and a wrong
+      // guess means a missed change.
+      (writeId: string) => {
+        if (isOwnNoteEvent(writeId)) {
           debug('sync', 'poke was our own write, ignoring');
           return;
         }
         debug('sync', 'trigger: server says notes changed');
         syncNowRef.current();
+      },
+      // The server says the shared settings changed. The new values come
+      // with the event, so they are applied straight away.
+      //
+      // This deliberately does NOT run a note sync. A note sync runs the
+      // cleanup, and a settings change must never trigger a sweep — the
+      // sweep belongs to the schedule, not to the settings screen.
+      (settings: CleanupSettings, writeId: string) => {
+        if (isOwnSettingsEvent(writeId)) {
+          debug('sync', 'settings change was our own write, ignoring');
+          return;
+        }
+
+        debug('sync', 'trigger: server says settings changed', settings);
+        void setCleanupSettings(settings).then(() => {
+          notifySettings(settings);
+        });
       }
     );
 
@@ -99,7 +133,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       subscription.remove();
       events.stop();
     };
-  }, [notify]);
+  }, [notify, notifySettings]);
 
   /**
    * One sweep on app start: pull everything the server has.
@@ -125,8 +159,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const onSettingsChanged = useCallback(
+    (listener: (settings: CleanupSettings) => void) => {
+      settingsListenersRef.current.add(listener);
+      return () => {
+        settingsListenersRef.current.delete(listener);
+      };
+    },
+    [],
+  );
+
   return (
-    <SyncContext.Provider value={{ syncNow, onChanged }}>
+    <SyncContext.Provider
+      value={{ syncNow, onChanged, onSettingsChanged }}
+    >
       {children}
     </SyncContext.Provider>
   );
@@ -145,5 +191,6 @@ export function useSync(): SyncContextValue {
   return {
     syncNow: () => {},
     onChanged: () => () => {},
+    onSettingsChanged: () => () => {},
   };
 }

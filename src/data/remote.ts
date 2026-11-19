@@ -1,6 +1,7 @@
 import { debug } from '@/data/debug';
 import { noteSettingsWrite } from '@/data/own-poke';
 import type { CleanupSettings } from '@/data/settings';
+import { newWriteId } from '@/data/write-id';
 
 /**
  * The server's wire format for a note.
@@ -55,23 +56,27 @@ export async function fetchSettings(): Promise<CleanupSettings | null> {
   }
 }
 
-/** Updates the shared cleanup configuration. */
+/**
+ * Updates the shared cleanup configuration.
+ *
+ * The write carries an id, and the server echoes it in the broadcast it
+ * pushes. That is how this client recognises the broadcast as its own and
+ * does not react to it — reacting would sync, and a sync runs the cleanup.
+ */
 export async function putSettings(
   settings: CleanupSettings,
 ): Promise<CleanupSettings | null> {
   const base = apiUrl();
   if (!base) return null;
 
-  // The server broadcasts every change to every client, including this one.
-  // Marking the write as ours keeps this client from reacting to its own
-  // broadcast — a reaction would sync, and a sync runs the cleanup.
-  noteSettingsWrite();
+  const writeId = newWriteId();
+  noteSettingsWrite(writeId);
 
   try {
     const response = await fetch(`${base}/settings`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
+      body: JSON.stringify({ ...settings, writeId }),
     });
     if (!response.ok) return null;
     return (await response.json()) as CleanupSettings;
@@ -132,11 +137,17 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
  * harmless — it ignores the duplicate. That means this never needs to know
  * whether the server already has the note.
  *
+ * The write id identifies this write to the client that made it, so it can
+ * recognise the server's broadcast as its own.
+ *
  * Returns whether the server accepted it. `deleted` is true when the server
  * refused because the note has been deleted there — the deletion wins, and
  * the caller should mark its own copy deleted rather than keep showing it.
  */
-export async function postNote(note: RemoteNote): Promise<{
+export async function postNote(
+  note: RemoteNote,
+  writeId: string,
+): Promise<{
   accepted: boolean;
   deleted: boolean;
 }> {
@@ -147,7 +158,12 @@ export async function postNote(note: RemoteNote): Promise<{
     const response = await fetch(`${base}/notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: note.id, ts: note.ts, body: note.body }),
+      body: JSON.stringify({
+        id: note.id,
+        ts: note.ts,
+        body: note.body,
+        writeId,
+      }),
     });
 
     if (response.status === 409) {

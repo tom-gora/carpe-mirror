@@ -20,6 +20,7 @@ import {
   type CleanupSettings,
 } from '@/data/settings';
 import { performCleanup } from '@/sync/cleanup';
+import { newWriteId } from '@/data/write-id';
 
 /**
  * The result of one sync pass.
@@ -44,11 +45,11 @@ export type SyncResult = {
 export type SyncScope = 'today' | 'all';
 
 /**
- * Whether a poke from the server was caused by this client's own write.
+ * Whether a note event from the server was caused by this client's own write.
  *
  * Re-exported here because this is the module the sync path lives in.
  */
-export { isOwnPoke } from '@/data/own-poke';
+export { isOwnNoteEvent } from '@/data/own-poke';
 
 /**
  * Pushes every row the server has not accepted yet.
@@ -68,6 +69,11 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   const accepted: string[] = [];
   const deletedRemotely: string[] = [];
 
+  // One id for the whole push. The server echoes it in the broadcast, so
+  // this client can recognise the broadcast as its own and skip the round
+  // trip it would otherwise make to re-fetch what it just wrote.
+  const writeId = newWriteId();
+
   for (const note of pending) {
     if (note.deleted) {
       const ok = await deleteNote(note.id);
@@ -77,7 +83,10 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
       continue;
     }
 
-    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    const result = await postNote(
+      { id: note.id, ts: note.ts, body: note.body },
+      writeId,
+    );
     if (result.accepted) {
       accepted.push(note.id);
     } else if (result.deleted) {
@@ -87,7 +96,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
 
   if (accepted.length > 0) {
     await markSynced(accepted);
-    notePush();
+    notePush(writeId);
   }
 
   if (deletedRemotely.length > 0) {
@@ -227,8 +236,12 @@ async function repushOrphans(
   });
 
   let restored = 0;
+  const writeId = newWriteId();
   for (const note of orphans) {
-    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    const result = await postNote(
+      { id: note.id, ts: note.ts, body: note.body },
+      writeId,
+    );
     if (result.accepted) {
       restored += 1;
     } else if (result.deleted) {
@@ -238,7 +251,7 @@ async function repushOrphans(
 
   if (restored > 0) {
     debug('sync', 'restored orphaned notes', { count: restored });
-    notePush();
+    notePush(writeId);
   }
 
   return restored;

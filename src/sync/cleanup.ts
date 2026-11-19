@@ -156,9 +156,18 @@ export async function runCleanupWithLock(
  */
 export function scheduleCleanup(onChanged?: () => void): () => void {
   const timer = setInterval(() => {
-    void runCleanupWithLock().then((result) => {
-      if (result.changed) onChanged?.();
-    });
+    // The failure is caught on purpose. A rejection that is not handled
+    // becomes an unhandled promise rejection, which Expo turns into its red
+    // error screen — and that screen swallows every touch, freezing the app.
+    // A cleanup that fails is a cleanup that did not happen; the next tick
+    // tries again.
+    void runCleanupWithLock()
+      .then((result) => {
+        if (result.changed) onChanged?.();
+      })
+      .catch((error) => {
+        debug('cleanup', 'cleanup failed', { error: String(error) });
+      });
   }, CLEANUP_CHECK_INTERVAL_MS);
 
   debug('cleanup', `scheduler started, checking every ${CLEANUP_CHECK_INTERVAL_MS}ms`);
