@@ -38,7 +38,8 @@ export function ServerSection() {
     });
   }, []);
 
-  const dirty = text.trim() !== (saved ?? defaultApiUrl()).trim();
+  const effective = saved ?? defaultApiUrl();
+  const dirty = text.trim() !== effective.trim();
 
   const apply = useCallback(async () => {
     const candidate = text.trim();
@@ -46,15 +47,24 @@ export function ServerSection() {
     setChecking(true);
     setError(null);
 
+    // A URL that cannot be reached is not stored. Only a verified one is.
     try {
       await verifyConnection(candidate);
-      await setServerUrl(candidate);
-      forgetApiUrl();
-      const { reloadAsync } = await import("expo-updates");
-      await reloadAsync();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       setChecking(false);
+      return;
+    }
+
+    await setServerUrl(candidate);
+    forgetApiUrl();
+    setChecking(false);
+
+    try {
+      const { reloadAsync } = await import("expo-updates");
+      await reloadAsync();
+    } catch {
+      // The address is stored; the next launch picks it up.
     }
   }, [text]);
 
@@ -68,7 +78,7 @@ export function ServerSection() {
             color: theme.text,
           },
         ]}
-        placeholder={defaultApiUrl() || "http://10.0.2.2:8080"}
+        placeholder="https://your-server.example"
         placeholderTextColor={theme.textSecondary}
         value={text}
         onChangeText={(next) => {
@@ -80,6 +90,12 @@ export function ServerSection() {
         keyboardType="url"
         inputMode="url"
       />
+
+      {effective === "" && (
+        <ThemedText themeColor="textSecondary" style={styles.hint}>
+          No server configured. The app cannot sync until you set one.
+        </ThemedText>
+      )}
 
       <Host colorScheme={scheme} matchContents>
         <Button onClick={() => void apply()} enabled={dirty && !checking}>
@@ -105,6 +121,9 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.two,
     padding: Spacing.two,
     minHeight: 48,
+  },
+  hint: {
+    ...Typography.small,
   },
   error: {
     ...Typography.small,

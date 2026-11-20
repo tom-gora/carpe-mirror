@@ -18,8 +18,16 @@ export type RemoteNoteList = {
   revision?: number;
 };
 
-/** The baked-in server URL, e.g. "http://10.0.2.2:8080". */
+/**
+ * The server URL baked in at build time.
+ *
+ * A release build ships without one: the address is per-device and is set in
+ * Settings. A dev build keeps the address it was built with, which is what
+ * the emulator and the phone on the same network use.
+ */
 export function defaultApiUrl(): string {
+  if (!__DEV__) return '';
+
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
     debug('remote', 'EXPO_PUBLIC_API_URL is not set');
@@ -212,23 +220,30 @@ export async function deleteNote(id: string): Promise<boolean> {
 }
 
 /**
- * Asks the current server whether a candidate URL answers.
+ * Checks that a candidate URL answers.
  *
- * Throws with the server's message when the candidate is unusable.
+ * The request goes to the candidate directly, not through the currently
+ * configured server: the candidate is usually a different machine, and the
+ * current server may not be reachable at all.
+ *
+ * Throws with a message naming the candidate when it cannot be reached.
  */
 export async function verifyConnection(candidate: string): Promise<void> {
-  const base = await apiUrl();
-  if (!base) throw new Error('no server URL is configured');
+  const health = `${candidate.replace(/\/+$/, '')}/health`;
 
-  const response = await fetch(`${base}/verify-connection`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: candidate }),
-  });
-
-  const payload = (await response.json()) as { error?: string };
+  let response: Response;
+  try {
+    response = await fetch(health);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    debug('remote', 'verify failed', { candidate, reason });
+    throw new Error(
+      `Could not reach ${candidate}. Check the address and that the server is running.`,
+    );
+  }
 
   if (!response.ok) {
-    throw new Error(payload.error ?? `the server refused the URL (${response.status})`);
+    debug('remote', 'verify answered', { candidate, status: response.status });
+    throw new Error(`${candidate} answered ${response.status}. Is that a carpe server?`);
   }
 }

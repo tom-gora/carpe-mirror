@@ -5,11 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -395,59 +393,6 @@ func (h *hub) count() int {
 	return len(h.clients)
 }
 
-// handleVerifyConnection probes a candidate server URL so the app can check
-// it before switching over.
-//
-// The probe hits the candidate's /health, so a URL that answers HTTP but is
-// not a carpe server is rejected.
-func (s *server) handleVerifyConnection(w http.ResponseWriter, r *http.Request) {
-	body, err := readBody(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "body must be a verification object")
-		return
-	}
-
-	var request struct {
-		URL string `json:"url"`
-	}
-	if err := json.Unmarshal(body, &request); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	target, err := url.Parse(request.URL)
-	if err != nil || (target.Scheme != "http" && target.Scheme != "https") {
-		writeError(w, http.StatusBadRequest, "url must start with http:// or https://")
-		return
-	}
-	if target.Host == "" {
-		writeError(w, http.StatusBadRequest, "url must include a host")
-		return
-	}
-
-	health := *target
-	health.Path = "/health"
-	health.RawQuery = ""
-
-	client := &http.Client{Timeout: verifyTimeout}
-	resp, err := client.Get(health.String())
-	if err != nil {
-		log.Printf("verify: %s: %v", health.String(), err)
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("could not reach %s: %v", request.URL, err))
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s answered %d", request.URL, resp.StatusCode))
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-const verifyTimeout = 5 * time.Second
-
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
@@ -458,7 +403,6 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /notes", s.handlePutNote)
 	mux.HandleFunc("DELETE /notes/{id}", s.handleDeleteNote)
 	mux.HandleFunc("GET /events", s.handleEvents)
-	mux.HandleFunc("POST /verify-connection", s.handleVerifyConnection)
 	return s.logRequests(mux)
 }
 
