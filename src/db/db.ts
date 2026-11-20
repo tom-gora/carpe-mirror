@@ -1,23 +1,21 @@
 import * as SQLite from 'expo-sqlite';
 
+import { localDate, localZone } from '@/data/local-time';
+import {
+  CLEANUP_LAST_RUN_KEY,
+  CLEANUP_LAST_ZONE_KEY,
+} from '@/data/settings-keys';
+
 const DATABASE_NAME = 'carpe.db';
 
-/**
- * Notes are immutable: a journal entry is written once and its content never
- * changes. The only thing that can happen to one is that it gets deleted —
- * and even then the row stays, marked, so the deletion can travel to the
- * other clients.
- *
- * The server's table has the same shape, minus `synced` — that flag is about
- * the relationship between the two copies, so it only exists on this side.
- */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS notes (
   id      TEXT    PRIMARY KEY NOT NULL,
   ts      INTEGER NOT NULL,
   body    TEXT    NOT NULL,
   synced  INTEGER NOT NULL DEFAULT 0,
-  deleted INTEGER NOT NULL DEFAULT 0
+  deleted INTEGER NOT NULL DEFAULT 0,
+  marked_for_cleanup_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -26,15 +24,9 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `;
 
-/**
- * Brings an older install up to the current schema.
- *
- * Only the `deleted` column is new. Adding it is safe and keeps the rows
- * that are already there, which matters because a note's content is
- * immutable and losing one would be losing someone's journal.
- */
 const MIGRATIONS = [
   `ALTER TABLE notes ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE notes ADD COLUMN marked_for_cleanup_at INTEGER`,
 ];
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -46,19 +38,14 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
       const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
       await db.execAsync(SCHEMA);
       await migrate(db);
+      await anchorCleanupCycle(db);
       return db;
     })();
   }
   return dbPromise;
 }
 
-/**
- * Applies the pending migrations.
- *
- * Each one is attempted and its failure ignored: SQLite has no
- * "ADD COLUMN IF NOT EXISTS", so the error of "the column is already there"
- * is the normal case for a fresh database.
- */
+/** Applies migrations that may already be present. */
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   for (const statement of MIGRATIONS) {
     try {
@@ -67,6 +54,42 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       // Already applied.
     }
   }
+}
+
+/**
+ * Starts the daily cleanup cycle on the day the database is born.
+ *
+ * A fresh install has no history to sweep and the app was not in use
+ * yesterday, so there is nothing to clean up yet. Recording today as the
+ * last run means the first real sweep happens at the next midnight, rather
+ * than the moment the app starts.
+ *
+ * The zone is written alongside the date, because the due check compares the
+ * recorded zone against the current one and treats a mismatch as due. A date
+ * without a zone would read as a mismatch and fire immediately.
+ *
+ * An existing database is left alone: its cycle is already anchored.
+ */
+async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    CLEANUP_LAST_RUN_KEY,
+  );
+  if (row?.value) return;
+
+  const now = new Date();
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    CLEANUP_LAST_RUN_KEY,
+    localDate(now),
+  );
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    CLEANUP_LAST_ZONE_KEY,
+    localZone(now),
+  );
 }
 
 let dbSync: SQLite.SQLiteDatabase | null = null;

@@ -1,4 +1,7 @@
 import { debug } from '@/data/debug';
+import { noteSettingsWrite } from '@/data/own-poke';
+import type { CleanupSettings } from '@/data/settings';
+import { newWriteId } from '@/data/write-id';
 
 /**
  * The server's wire format for a note.
@@ -21,13 +24,21 @@ export type RemoteNote = {
 export type RemoteNoteList = {
   notes: RemoteNote[];
   deleted: RemoteNote[];
+  /**
+   * The notes revision.
+   *
+   * It counts the server's structural changes: an insert, a deletion, and the
+   * cleanup. When it is higher than the revision this device has seen, the
+   * day list may be out of date.
+   */
+  revision?: number;
 };
 
 /** The base URL of the carpe server, e.g. "http://10.0.2.2:8080". */
 export function apiUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
-    debug.log('remote', 'EXPO_PUBLIC_API_URL is not set');
+    debug('remote', 'EXPO_PUBLIC_API_URL is not set');
     return '';
   }
   return raw.replace(/\/+$/, '');
@@ -36,6 +47,51 @@ export function apiUrl(): string {
 /** The WebSocket URL for the server's event stream. */
 export function eventsUrl(): string {
   return apiUrl().replace(/^http/, 'ws') + '/events';
+}
+
+/** Fetches the shared cleanup configuration. */
+export async function fetchSettings(): Promise<CleanupSettings | null> {
+  const base = apiUrl();
+  if (!base) return null;
+
+  try {
+    const response = await fetch(`${base}/settings`);
+    if (!response.ok) return null;
+    return (await response.json()) as CleanupSettings;
+  } catch (error) {
+    debug('remote', 'fetch settings failed', { error: String(error) });
+    return null;
+  }
+}
+
+/**
+ * Updates the shared cleanup configuration.
+ *
+ * The write carries an id, and the server echoes it in the broadcast it
+ * pushes. That is how this client recognises the broadcast as its own and
+ * does not react to it — reacting would sync, and a sync runs the cleanup.
+ */
+export async function putSettings(
+  settings: CleanupSettings,
+): Promise<CleanupSettings | null> {
+  const base = apiUrl();
+  if (!base) return null;
+
+  const writeId = newWriteId();
+  noteSettingsWrite(writeId);
+
+  try {
+    const response = await fetch(`${base}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...settings, writeId }),
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as CleanupSettings;
+  } catch (error) {
+    debug('remote', 'put settings failed', { error: String(error) });
+    return null;
+  }
 }
 
 /**
@@ -60,7 +116,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
   try {
     const response = await fetch(url);
     if (!response.ok) {
-      debug.logValues('remote', 'fetch notes failed', {
+      debug('remote', 'fetch notes failed', {
         status: response.status,
         url,
       });
@@ -68,16 +124,18 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
     }
 
     const list = (await response.json()) as RemoteNoteList;
-    debug.logValues('remote', 'fetched notes', {
+    debug('remote', 'fetched notes', {
       live: list.notes?.length ?? 0,
       deleted: list.deleted?.length ?? 0,
+      revision: list.revision ?? 0,
     });
     return {
       notes: list.notes ?? [],
       deleted: list.deleted ?? [],
+      revision: list.revision ?? 0,
     };
   } catch (error) {
-    debug.logValues('remote', 'fetch notes errored', { error: String(error) });
+    debug('remote', 'fetch notes errored', { error: String(error) });
     return { notes: [], deleted: [] };
   }
 }
@@ -89,45 +147,73 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
  * harmless — it ignores the duplicate. That means this never needs to know
  * whether the server already has the note.
  *
+ * The write id identifies this write to the client that made it, so it can
+ * recognise the server's broadcast as its own.
+ *
+ * The response carries the notes revision, so the client that made the write
+ * can record it. Without that, the client's own write would look like a
+ * change it had missed and it would pull its whole history for nothing.
+ *
  * Returns whether the server accepted it. `deleted` is true when the server
  * refused because the note has been deleted there — the deletion wins, and
  * the caller should mark its own copy deleted rather than keep showing it.
  */
-export async function postNote(note: RemoteNote): Promise<{
+export async function postNote(
+  note: RemoteNote,
+  writeId: string,
+): Promise<{
   accepted: boolean;
   deleted: boolean;
+  revision: number;
 }> {
   const base = apiUrl();
-  if (!base) return { accepted: false, deleted: false };
+  if (!base) return { accepted: false, deleted: false, revision: 0 };
 
   try {
     const response = await fetch(`${base}/notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: note.id, ts: note.ts, body: note.body }),
+      body: JSON.stringify({
+        id: note.id,
+        ts: note.ts,
+        body: note.body,
+        writeId,
+      }),
     });
 
     if (response.status === 409) {
-      debug.logValues('remote', 'note is deleted on the server', { id: note.id });
-      return { accepted: false, deleted: true };
+      debug('remote', 'note is deleted on the server', { id: note.id });
+      return { accepted: false, deleted: true, revision: 0 };
     }
 
     if (!response.ok) {
-      debug.logValues('remote', 'post note failed', {
+      debug('remote', 'post note failed', {
         status: response.status,
         id: note.id,
       });
-      return { accepted: false, deleted: false };
+      return { accepted: false, deleted: false, revision: 0 };
     }
 
-    debug.logValues('remote', 'posted note', { id: note.id, ts: note.ts });
-    return { accepted: true, deleted: false };
+    const written = (await response.json()) as RemoteNote & {
+      revision?: number;
+    };
+
+    debug('remote', 'posted note', {
+      id: note.id,
+      ts: note.ts,
+      revision: written.revision ?? 0,
+    });
+    return {
+      accepted: true,
+      deleted: false,
+      revision: written.revision ?? 0,
+    };
   } catch (error) {
-    debug.logValues('remote', 'post note errored', {
+    debug('remote', 'post note errored', {
       id: note.id,
       error: String(error),
     });
-    return { accepted: false, deleted: false };
+    return { accepted: false, deleted: false, revision: 0 };
   }
 }
 
@@ -151,17 +237,17 @@ export async function deleteNote(id: string): Promise<boolean> {
       return true;
     }
     if (!response.ok) {
-      debug.logValues('remote', 'delete note failed', {
+      debug('remote', 'delete note failed', {
         status: response.status,
         id,
       });
       return false;
     }
 
-    debug.logValues('remote', 'deleted note', { id });
+    debug('remote', 'deleted note', { id });
     return true;
   } catch (error) {
-    debug.logValues('remote', 'delete note errored', {
+    debug('remote', 'delete note errored', {
       id,
       error: String(error),
     });

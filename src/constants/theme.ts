@@ -107,6 +107,91 @@ export function fromMaterialColors(material: {
 export type ThemeColor = keyof ThemeColors;
 
 /**
+ * Material 3's disabled-state opacities.
+ *
+ * A disabled control is drawn in `onSurface` at one of these alphas. The
+ * thumb and the filled part of the track use the stronger one; the rest of
+ * the track uses the weaker one.
+ */
+export const DisabledOpacity = {
+  /** The thumb, and the filled part of the track. */
+  strong: 0.38,
+  /** The unfilled part of the track. */
+  weak: 0.12,
+} as const;
+/**
+ * Draws a colour at a given opacity, over a background.
+ *
+ * The result is an opaque colour, which is what a native control draws: it
+ * composites the translucent colour over the surface behind it rather than
+ * leaving the transparency for the platform to deal with.
+ *
+ * The colour's own alpha is folded into the opacity, so a colour that is
+ * already partly transparent ends up at the product of the two.
+ */
+export function withOpacity(
+  color: string,
+  opacity: number,
+  background: string,
+): string {
+  const foreground = parseHex(color);
+  const behind = parseHex(background);
+  if (!foreground || !behind) return color;
+
+  const alpha = foreground.alpha * opacity;
+
+  const mix = (channel: number, other: number) =>
+    Math.round(channel * alpha + other * (1 - alpha));
+
+  const r = mix(foreground.rgb[0], behind.rgb[0]);
+  const g = mix(foreground.rgb[1], behind.rgb[1]);
+  const b = mix(foreground.rgb[2], behind.rgb[2]);
+
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Parses a hex colour into its channels, or null if it is not one.
+ *
+ * Handles the three shapes a colour can arrive in: `#rgb`, `#rrggbb`, and
+ * `#rrggbbaa`. The Material palette uses the eight digit form, with the
+ * alpha at the end.
+ */
+function parseHex(
+  color: string,
+): { rgb: [number, number, number]; alpha: number } | null {
+  const hex = color.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
+
+  if (hex.length === 3) {
+    return {
+      rgb: [
+        parseInt(hex[0] + hex[0], 16),
+        parseInt(hex[1] + hex[1], 16),
+        parseInt(hex[2] + hex[2], 16),
+      ],
+      alpha: 1,
+    };
+  }
+  if (hex.length === 6 || hex.length === 8) {
+    return {
+      rgb: [
+        parseInt(hex.slice(0, 2), 16),
+        parseInt(hex.slice(2, 4), 16),
+        parseInt(hex.slice(4, 6), 16),
+      ],
+      alpha: hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  return null;
+}
+
+/** Formats a channel as two hex digits. */
+function toHex(channel: number): string {
+  return channel.toString(16).padStart(2, '0');
+}
+
+/**
  * How much room the brand logo takes at the top of a screen.
  *
  * The logo is drawn once, over the whole tab navigator, so it never moves

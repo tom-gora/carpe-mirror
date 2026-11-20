@@ -10,6 +10,8 @@ export type Note = {
   synced: number;
   /** 1 when the note has been deleted. Deleted notes are never displayed. */
   deleted: number;
+  /** When this device marked the note for cleanup, if it did. */
+  markedForCleanupAt: number | null;
 };
 
 /**
@@ -32,9 +34,11 @@ export async function listNotesForDay(
 ): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
-    `SELECT id, ts, body, synced, deleted
+    `SELECT id, ts, body, synced, deleted, marked_for_cleanup_at AS markedForCleanupAt
        FROM notes
-      WHERE ts >= ? AND ts < ? AND deleted = 0
+      WHERE ts >= ? AND ts < ?
+        AND deleted = 0
+        AND marked_for_cleanup_at IS NULL
       ORDER BY ts ASC, id ASC`,
     from,
     to
@@ -62,7 +66,10 @@ export type NoteDay = {
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ ts: number }>(
-    'SELECT ts FROM notes WHERE deleted = 0 ORDER BY ts ASC'
+    `SELECT ts
+       FROM notes
+      WHERE deleted = 0 AND marked_for_cleanup_at IS NULL
+      ORDER BY ts ASC`
   );
 
   const days = new Map<string, NoteDay>();
@@ -84,6 +91,27 @@ export async function listDaysWithNotes(): Promise<NoteDay[]> {
   }
 
   return [...days.values()].sort((a, b) => b.from - a.from);
+}
+
+/**
+ * The first and last of a list of days.
+ *
+ * The days come newest first, so the first is the newest and the last is the
+ * oldest. Null when there are none.
+ *
+ * Used to tell whether the days changed across a pull.
+ */
+export type DaySpan = {
+  /** The newest day, as 'YYYY-MM-DD'. */
+  newest: string;
+  /** The oldest day, as 'YYYY-MM-DD'. */
+  oldest: string;
+};
+
+/** The span of a list of days, or null when there are none. */
+export function daySpanOf(days: NoteDay[]): DaySpan | null {
+  if (days.length === 0) return null;
+  return { newest: days[0].key, oldest: days[days.length - 1].key };
 }
 
 /** The local date of a moment, as 'YYYY-MM-DD'. */
@@ -109,6 +137,7 @@ export async function addNote(body: string): Promise<Note> {
     body,
     synced: 0,
     deleted: 0,
+    markedForCleanupAt: null,
   };
 
   await db.runAsync(
@@ -121,26 +150,21 @@ export async function addNote(body: string): Promise<Note> {
   return note;
 }
 
-/**
- * Inserts notes that are not already present, and applies the deleted flag
- * of the ones that are.
- *
- * The id is the identity of a note, so "insert if we do not have it" is a
- * complete and conflict-free union — but a note the server has marked
- * deleted has to overwrite the live copy the client is holding.
- */
+/** Merges server notes without restoring rows marked for cleanup. */
 export async function upsertNotes(notes: Note[]): Promise<void> {
   if (notes.length === 0) return;
   const db = await getDb();
 
   for (const note of notes) {
     await db.runAsync(
-      `INSERT INTO notes (id, ts, body, synced, deleted) VALUES (?, ?, ?, 1, ?)
+      `INSERT INTO notes (id, ts, body, synced, deleted, marked_for_cleanup_at)
+       VALUES (?, ?, ?, 1, ?, NULL)
          ON CONFLICT(id) DO UPDATE SET
            ts      = excluded.ts,
            body    = excluded.body,
            synced  = 1,
-           deleted = excluded.deleted`,
+           deleted = excluded.deleted
+         WHERE notes.marked_for_cleanup_at IS NULL`,
       note.id,
       note.ts,
       note.body,
@@ -177,9 +201,9 @@ export async function markDeleted(ids: string[]): Promise<void> {
 export async function listUnsyncedNotes(): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
-    `SELECT id, ts, body, synced, deleted
+    `SELECT id, ts, body, synced, deleted, marked_for_cleanup_at AS markedForCleanupAt
        FROM notes
-      WHERE synced = 0
+      WHERE synced = 0 AND marked_for_cleanup_at IS NULL
       ORDER BY ts ASC, id ASC`
   );
 }
@@ -192,4 +216,27 @@ export async function markSynced(ids: string[]): Promise<void> {
   for (const id of ids) {
     await db.runAsync('UPDATE notes SET synced = 1 WHERE id = ?', id);
   }
+}
+
+/** Marks every note older than the cutoff for cleanup. */
+export async function markNotesOlderThan(cutoff: number): Promise<number> {
+  const db = await getDb();
+  const result = await db.runAsync(
+    `UPDATE notes
+        SET marked_for_cleanup_at = ?
+      WHERE ts < ? AND marked_for_cleanup_at IS NULL`,
+    Date.now(),
+    cutoff,
+  );
+  return result.changes;
+}
+
+/** Permanently removes notes marked before the given time. */
+export async function deleteMarkedBefore(before: number): Promise<number> {
+  const db = await getDb();
+  const result = await db.runAsync(
+    'DELETE FROM notes WHERE marked_for_cleanup_at IS NOT NULL AND marked_for_cleanup_at < ?',
+    before,
+  );
+  return result.changes;
 }

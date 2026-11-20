@@ -1,5 +1,7 @@
 import { debug } from '@/data/debug';
 import {
+  daySpanOf,
+  listDaysWithNotes,
   listNotesForDay,
   listUnsyncedNotes,
   localDayBounds,
@@ -7,7 +9,22 @@ import {
   markSynced,
   upsertNotes,
 } from '@/data/notes';
-import { deleteNote, fetchNotes, postNote } from '@/data/remote';
+import { withOperationLock } from '@/data/operation-lock';
+import { notePush } from '@/data/own-poke';
+import {
+  deleteNote,
+  fetchNotes,
+  fetchSettings,
+  postNote,
+} from '@/data/remote';
+import {
+  getNotesRevision,
+  setCleanupSettings,
+  setNotesRevision,
+  type CleanupSettings,
+} from '@/data/settings';
+import { performCleanup } from '@/sync/cleanup';
+import { newWriteId } from '@/data/write-id';
 
 /**
  * The result of one sync pass.
@@ -32,22 +49,11 @@ export type SyncResult = {
 export type SyncScope = 'today' | 'all';
 
 /**
- * How long after a push the server's broadcast is considered "ours".
+ * Whether a note event from the server was caused by this client's own write.
  *
- * The server broadcasts to every connected client, including the one whose
- * write caused it. The pusher already knows about its own note, so reacting
- * to its own poke would be a wasted round trip. The window is generous
- * because the broadcast can arrive before or after the POST response.
+ * Re-exported here because this is the module the sync path lives in.
  */
-const OWN_POKE_WINDOW_MS = 5_000;
-
-/** When the last push finished, or 0 if there was not one recently. */
-let lastPushAt = 0;
-
-/** Whether a poke from the server was caused by our own write. */
-export function isOwnPoke(): boolean {
-  return Date.now() - lastPushAt < OWN_POKE_WINDOW_MS;
-}
+export { isOwnNoteEvent } from '@/data/own-poke';
 
 /**
  * Pushes every row the server has not accepted yet.
@@ -62,10 +68,15 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     return { changed: false, pushed: 0 };
   }
 
-  debug.logValues('sync', 'pushing', { count: pending.length });
+  debug('sync', 'pushing', { count: pending.length });
 
   const accepted: string[] = [];
   const deletedRemotely: string[] = [];
+
+  // One id for the whole push. The server echoes it in the broadcast, so
+  // this client can recognise the broadcast as its own and skip the round
+  // trip it would otherwise make to re-fetch what it just wrote.
+  const writeId = newWriteId();
 
   for (const note of pending) {
     if (note.deleted) {
@@ -76,24 +87,34 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
       continue;
     }
 
-    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    const result = await postNote(
+      { id: note.id, ts: note.ts, body: note.body },
+      writeId,
+    );
     if (result.accepted) {
       accepted.push(note.id);
     } else if (result.deleted) {
       deletedRemotely.push(note.id);
     }
+
+    // The server bumped its revision for this write and told us the new
+    // value. Recording it means this client's own write does not look like a
+    // change it missed, and it does not pull its whole history for nothing.
+    if (result.revision > 0) {
+      await setNotesRevision(result.revision);
+    }
   }
 
   if (accepted.length > 0) {
     await markSynced(accepted);
-    lastPushAt = Date.now();
+    notePush(writeId);
   }
 
   if (deletedRemotely.length > 0) {
     await markDeleted(deletedRemotely);
   }
 
-  debug.logValues('sync', 'pushed', {
+  debug('sync', 'pushed', {
     sent: accepted.length,
     of: pending.length,
   });
@@ -122,6 +143,7 @@ async function pull(scope: SyncScope): Promise<{
   changed: boolean;
   pulled: number;
   serverIds: Set<string>;
+  revision: number;
 }> {
   const { from, to } = pullWindow(scope);
   const remote = await fetchNotes(from, to);
@@ -132,6 +154,7 @@ async function pull(scope: SyncScope): Promise<{
     body: n.body,
     synced: 1,
     deleted: 0,
+    markedForCleanupAt: null,
   }));
 
   const deleted = remote.deleted.map((n) => ({
@@ -140,10 +163,17 @@ async function pull(scope: SyncScope): Promise<{
     body: n.body,
     synced: 1,
     deleted: 1,
+    markedForCleanupAt: null,
   }));
 
+
   if (live.length === 0 && deleted.length === 0) {
-    return { changed: false, pulled: 0, serverIds: new Set() };
+    return {
+      changed: false,
+      pulled: 0,
+      serverIds: new Set(),
+      revision: remote.revision ?? 0,
+    };
   }
 
   const before = await countNotesBetween(from, to);
@@ -155,7 +185,7 @@ async function pull(scope: SyncScope): Promise<{
 
   const after = await countNotesBetween(from, to);
 
-  debug.logValues('sync', 'pulled', {
+  debug('sync', 'pulled', {
     scope,
     live: live.length,
     deleted: deleted.length,
@@ -167,6 +197,7 @@ async function pull(scope: SyncScope): Promise<{
     changed: after !== before || deleted.length > 0,
     pulled: live.length,
     serverIds: new Set([...live, ...deleted].map((n) => n.id)),
+    revision: remote.revision ?? 0,
   };
 }
 
@@ -217,14 +248,18 @@ async function repushOrphans(
     return 0;
   }
 
-  debug.logValues('sync', 'local notes missing from server', {
+  debug('sync', 'local notes missing from server', {
     scope,
     count: orphans.length,
   });
 
   let restored = 0;
+  const writeId = newWriteId();
   for (const note of orphans) {
-    const result = await postNote({ id: note.id, ts: note.ts, body: note.body });
+    const result = await postNote(
+      { id: note.id, ts: note.ts, body: note.body },
+      writeId,
+    );
     if (result.accepted) {
       restored += 1;
     } else if (result.deleted) {
@@ -233,8 +268,8 @@ async function repushOrphans(
   }
 
   if (restored > 0) {
-    debug.logValues('sync', 'restored orphaned notes', { count: restored });
-    lastPushAt = Date.now();
+    debug('sync', 'restored orphaned notes', { count: restored });
+    notePush(writeId);
   }
 
   return restored;
@@ -258,11 +293,48 @@ let inFlight: Promise<SyncResult> | null = null;
 export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
   if (inFlight) return inFlight;
 
-  inFlight = runSync(scope).finally(() => {
+  debug('sync', `start (${scope})`);
+
+  inFlight = withOperationLock(async () => {
+    // The shared configuration comes first, so a changed interval applies to
+    // the cleanup that follows.
+    const settings = await refreshSettings();
+    if (settings) {
+      debug('sync', 'settings', {
+        cleanupEnabled: settings.cleanupEnabled,
+        cleanupIntervalDays: settings.cleanupIntervalDays,
+      });
+    } else {
+      debug('sync', 'settings unavailable, using cached values');
+    }
+
+    // Cleanup runs before the pull, so a note that is past the cutoff is
+    // hidden locally even if the server still sends it.
+    //
+    // This is the lock-free worker: the lock is already held here, and
+    // taking it again would deadlock.
+    const cleanup = await performCleanup();
+
+    const result = await runSync(scope);
+    debug('sync', `done (${scope})`, {
+      pushed: result.pushed,
+      pulled: result.pulled,
+      changed: result.changed,
+    });
+    return { ...result, changed: result.changed || cleanup.changed };
+  }).finally(() => {
     inFlight = null;
   });
 
   return inFlight;
+}
+
+/** Refreshes the shared cleanup configuration. */
+export async function refreshSettings(): Promise<CleanupSettings | null> {
+  const settings = await fetchSettings();
+  if (!settings) return null;
+  await setCleanupSettings(settings);
+  return settings;
 }
 
 async function runSync(scope: SyncScope): Promise<SyncResult> {
@@ -278,7 +350,88 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
       deleted: 0,
     };
   } catch (error) {
-    debug.logValues('sync', 'sync failed', { error: String(error) });
+    debug('sync', 'sync failed', { error: String(error) });
     return { changed: false, pushed: 0, pulled: 0, deleted: 0 };
   }
 }
+
+/**
+ * Makes sure the local day list matches the server's.
+ *
+ * A pull covers a range of time, and the range the day list needs is not the
+ * range the notes need: the day list spans the whole history, while a normal
+ * pull covers today. So the whole history is pulled — but only when the
+ * server says something happened that could have changed the day list.
+ *
+ * The server keeps a revision that counts those changes: an insert, a
+ * deletion, and the cleanup. A day can only appear or disappear because of
+ * one of them, so a revision that has not moved means the day list cannot
+ * have changed.
+ *
+ * The caller decides when this runs. The Read screen runs it when it gains
+ * focus, and when the server says the notes changed while it is focused.
+ * Everywhere else the day list does not matter, so nothing is spent on it.
+ *
+ * This is its own operation rather than a side effect of a pull, so that
+ * switching to the Read screen always checks, even when a sync happened to be
+ * running at that moment.
+ *
+ * Returns null when nothing was pulled, or when the comparison could not be
+ * made.
+ */
+export async function checkDayList(): Promise<SyncResult | null> {
+  try {
+    // The day list as it is now, before anything is pulled. It is compared
+    // with the one after the pull, to see whether the days changed.
+    const localDays = daySpanOf(await listDaysWithNotes());
+
+    const pulled = await pull('today');
+    const cached = await getNotesRevision();
+
+    debug('sync', 'revision check', {
+      server: pulled.revision,
+      cached,
+      differ: pulled.revision !== cached,
+    });
+
+    // Any difference means the server has done something this client has not
+    // seen. Comparing for inequality rather than for "the server is ahead"
+    // matters because the server's revision can go backwards: if the server
+    // is ever reset, a client that only checked for "ahead" would decide it
+    // was up to date and never pull again.
+    if (pulled.revision === cached) return null;
+
+    debug('sync', 'the server changed, pulling everything');
+    const full = await pull('all');
+    const restored = await repushOrphans('all', full.serverIds);
+
+    // The revision moves with the history, so it is recorded here rather
+    // than when the notes were pulled. A client that pulled everything has
+    // seen everything the server has.
+    //
+    // The server's number is stored as it is, not the larger of the two. The
+    // server's revision can go backwards if it is ever reset, and the client
+    // has to follow it back down or it would keep thinking it was behind.
+    await setNotesRevision(full.revision);
+
+    // The day list may have changed even when the note count did not: a pull
+    // can add a day and remove another, leaving the count the same — and the
+    // wheel would then keep showing the old days.
+    const after = daySpanOf(await listDaysWithNotes());
+    const daysChanged =
+      after === null ||
+      after.newest !== localDays?.newest ||
+      after.oldest !== localDays?.oldest;
+
+    return {
+      changed: pulled.changed || full.changed || daysChanged,
+      pushed: restored,
+      pulled: pulled.pulled + full.pulled,
+      deleted: 0,
+    };
+  } catch (error) {
+    debug('sync', 'revision check failed', { error: String(error) });
+    return null;
+  }
+}
+
