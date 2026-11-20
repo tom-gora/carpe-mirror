@@ -81,19 +81,14 @@ func OpenStore(path string) (*Store, error) {
 	return store, nil
 }
 
-// anchorCleanupCycle starts the daily cleanup cycle on the day the database
-// is born.
+// anchorCleanupCycle seeds today as the last cleanup run on a fresh
+// database. Without this the first sweep would fire immediately, even
+// though a fresh install has no history to clean.
 //
-// A fresh database has no history to sweep and the app was not in use
-// yesterday, so there is nothing to clean up yet. Recording today as the last
-// run means the first real sweep happens at the next midnight, rather than
-// the moment the server starts.
+// The zone is written alongside the date because the due check treats a
+// zone mismatch as "due" — a date without a zone would misfire.
 //
-// The zone is written alongside the date, because the due check compares the
-// recorded zone against the current one and treats a mismatch as due. A date
-// without a zone would read as a mismatch and fire immediately.
-//
-// An existing database is left alone: its cycle is already anchored.
+// Existing databases are left alone.
 func (s *Store) anchorCleanupCycle(now time.Time) error {
 	lastRun, err := s.GetSetting(settingCleanupLastRun)
 	if err != nil {
@@ -149,9 +144,8 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 // BumpRevision increments the notes revision.
 //
 // The revision counts the structural changes to the notes — an insert, a
-// deletion, or the cleanup. The client caches the last revision it has
-// seen and pulls everything when the server's differs, because a
-// structural change is the only thing that can add or remove a day.
+// deletion, or the cleanup. The client caches the last revision it has seen
+// and pulls everything when the server's differs.
 //
 // A counter rather than a timestamp because two changes in the same
 // millisecond would be indistinguishable otherwise.

@@ -75,9 +75,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const dayCheckWantedRef = useRef(false);
 
   // Debounced day-list check. The server broadcasts once per structural
-  // change, so a seed that posts a hundred notes fires a hundred broadcasts
-  // in a few seconds; running the check on each one would do a hundred full
-  // pulls. Each new broadcast resets the timer; the check runs once 500 ms
+  // change, so a hundred writes in a few seconds would be a hundred full
+  // pulls. Each broadcast resets the timer; the check runs once 500 ms
   // after the last one.
   const dayCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,8 +112,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
       },
       // The settings event must NOT trigger a sync: a sync runs the
-      // cleanup, and touching the slider must never trigger a sweep. The
-      // sweep belongs to the schedule, not to the settings screen.
+      // cleanup, and touching the slider must never trigger a sweep.
       (settings: CleanupSettings, writeId: string) => {
         if (isOwnSettingsEvent(writeId)) {
           debug('sync', 'settings change was our own write, ignoring');

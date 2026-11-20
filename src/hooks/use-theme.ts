@@ -1,9 +1,8 @@
 /**
- * The app's colours, resolved for the current appearance.
+ * The app's colours for the current appearance.
  *
- * On Android 12+ the palette comes from the device's Material 3 colours, so
- * the app follows the user's wallpaper the way native apps do. Everywhere
- * else it falls back to the static palette in `constants/theme.ts`.
+ * On Android 12+ the palette comes from the device, so the app follows the
+ * user's wallpaper. Elsewhere it falls back to the static palette.
  */
 
 import { useMemo } from 'react';
@@ -20,15 +19,12 @@ export function useTheme(): ThemeColors {
   const scheme = useColorScheme();
   const effective = scheme === 'dark' ? 'dark' : 'light';
 
-  // RN's own hook, called so the component re-renders when the system
-  // appearance changes. Material colours are resolved per scheme, and React
-  // Compiler would otherwise memoise them away.
+  // Called so the component re-renders when the system appearance changes.
   useStoredColorScheme();
 
   return useMemo(() => {
-    // `process.env.EXPO_OS` is replaced at build time, so the Material colour
-    // code is never reached on web — which matters, because the native module
-    // it needs does not exist there.
+    // EXPO_OS is replaced at build time, so the native module this needs
+    // is never reached on web.
     if (process.env.EXPO_OS === 'android') {
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -38,7 +34,7 @@ export function useTheme(): ThemeColors {
           return fromMaterialColors(material);
         }
       } catch {
-        // No Material palette on this device — fall through to the static one.
+        // No Material palette here.
       }
     }
 

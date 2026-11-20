@@ -189,11 +189,10 @@ async function countNotesBetween(from: number, to: number): Promise<number> {
 /**
  * Re-pushes local notes the server does not have at all.
  *
- * `synced` only proves the server accepted a note once. If the server's
- * database is restored from an older backup, a note can be missing from it
- * while the client still holds it, marked as synced forever. The pull told
- * us which ids the server has — live and deleted; a local note in neither
- * is an orphan. The server ignores duplicate ids, so this is safe.
+ * `synced` only proves the server accepted a note once, so a note missing
+ * from a restored server database would sit marked as synced forever. The
+ * pull told us which ids the server has — live and deleted; a local note in
+ * neither is an orphan.
  *
  * A note the server has marked deleted is not an orphan: it is in the
  * deleted list, so it is never re-pushed.
@@ -240,11 +239,11 @@ async function repushOrphans(
 /**
  * One full sync pass: push, pull, repair.
  *
- * One pass at a time. Two overlapping passes would both read the unsynced
- * notes before either marked them synced, both push them, and the pushes
- * would make the server broadcast — keeping the loop going.
+ * One pass at a time — two overlapping passes would both read the unsynced
+ * notes before either marked them synced, and the resulting pushes would
+ * keep the server broadcasting.
  *
- * Never throws. A failed pass is a missed pass; the next trigger tries again.
+ * Never throws. A failed pass is a missed pass.
  */
 let inFlight: Promise<SyncResult> | null = null;
 
@@ -314,14 +313,12 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
  * Pulls the whole history when the server's revision differs from the
  * client's cached one.
  *
- * Day-list correctness is not the same as today-pull correctness: a day can
- * only appear or disappear because of an insert, a deletion, or the cleanup
- * — all of which tick the server's revision. A revision that has not moved
- * means the day list cannot have changed.
+ * A day can only appear or disappear because of an insert, a deletion, or
+ * the cleanup — all of which tick the server's revision. A revision that has
+ * not moved means the day list cannot have changed.
  *
- * Inequality rather than "ahead" matters because the server's revision can
- * go backwards if it is reset; an "ahead"-only check would decide the
- * client was up to date and never pull again.
+ * Inequality rather than "ahead", because the revision can go backwards if
+ * the server is reset; an "ahead"-only check would never pull again.
  *
  * Returns null when nothing was pulled, or when the comparison failed.
  */

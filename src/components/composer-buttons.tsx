@@ -1,13 +1,10 @@
 /**
  * The composer's two actions: Clear and Add.
  *
- * Both are native `@expo/ui` Jetpack Compose buttons, so they pick up the
- * Material 3 emphasis hierarchy and the device's Material You palette.
- *
- * `Add` is the primary action, so it is a filled button. `Clear` is
+ * `Add` is the primary action, so it is a filled button; `Clear` is
  * secondary, so it is a text button with no fill.
  *
- * The Compose children need a `Host` to get the Material theme. The Host's
+ * The Compose children need a `Host` to get the Material theme, and its
  * `colorScheme` is pinned to the app's effective scheme — otherwise an
  * explicit 'light' preference on a dark system would show dark buttons.
  */

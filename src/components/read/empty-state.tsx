@@ -1,10 +1,8 @@
 /**
  * What the Read screen shows when there is nothing to read yet.
  *
- * A fresh install has no notes and therefore no days to scroll through. Rather
- * than showing an empty wheel, this invites the user to write their first
- * note — the journal is meant to be written in the moment, so the way in is
- * the Home screen.
+ * A fresh install has no days to scroll through, so this invites the user
+ * to write their first note.
  */
 
 import { Link } from 'expo-router';

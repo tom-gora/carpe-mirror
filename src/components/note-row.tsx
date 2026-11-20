@@ -3,12 +3,10 @@
  * right.
  *
  * Used by both the Home screen (newest at the bottom) and the Read screen
- * (oldest at the top). The two screens render the same data the same way;
- * the only difference is which order the rows are sorted in, which the
- * FlatList handles.
+ * (oldest at the top); only the order differs.
  *
- * The timestamp column has a fixed width so the bodies of two rows line up
- * with each other regardless of how many digits the timestamp has.
+ * The timestamp column has a fixed width so two rows' bodies line up
+ * regardless of how many digits the timestamp has.
  */
 
 import { StyleSheet, Text, View } from 'react-native';

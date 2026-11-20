@@ -18,16 +18,8 @@ export type RemoteNoteList = {
   revision?: number;
 };
 
-/**
- * The server URL baked in at build time.
- *
- * A release build ships without one: the address is per-device and is set in
- * Settings. A dev build keeps the address it was built with, which is what
- * the emulator and the phone on the same network use.
- */
+/** The baked-in server URL, e.g. "http://10.0.2.2:8080". */
 export function defaultApiUrl(): string {
-  if (!__DEV__) return '';
-
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
     debug('remote', 'EXPO_PUBLIC_API_URL is not set');
@@ -56,9 +48,13 @@ export function forgetApiUrl(): void {
   resolvedUrl = null;
 }
 
-/** The WebSocket URL for the server's event stream. */
+/** The WebSocket URL for the server's event stream, or '' when there is no server. */
 export async function eventsUrl(): Promise<string> {
-  return (await apiUrl()).replace(/^http/, 'ws') + '/events';
+  const base = await apiUrl();
+  // A relative URL makes the WebSocket constructor throw, which takes the
+  // whole app down rather than just failing to connect.
+  if (!/^wss?:\/\//.test(base)) return '';
+  return base.replace(/^http/, 'ws') + '/events';
 }
 
 /** Fetches the shared cleanup configuration. */

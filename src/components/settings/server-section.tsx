@@ -1,12 +1,7 @@
-import { Button, Host, Text } from "@expo/ui/jetpack-compose";
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
 
-import { useThemeContext } from "@/components/theme-provider";
-import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
-import { Typography } from "@/constants/typography";
-import { useTheme } from "@/hooks/use-theme";
+import { EditorModal } from "@/components/editor-modal";
+import { ValueRow } from "@/components/value-row";
 import {
   defaultApiUrl,
   forgetApiUrl,
@@ -23,42 +18,18 @@ import { getServerUrl, setServerUrl } from "@/data/settings";
  * server.
  */
 export function ServerSection() {
-  const { scheme } = useThemeContext();
-  const theme = useTheme();
-
   const [saved, setSaved] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    void getServerUrl().then((url) => {
-      setSaved(url);
-      setText(url ?? defaultApiUrl());
-    });
+    void getServerUrl().then(setSaved);
   }, []);
 
-  const effective = saved ?? defaultApiUrl();
-  const dirty = text.trim() !== effective.trim();
-
-  const apply = useCallback(async () => {
-    const candidate = text.trim();
-
-    setChecking(true);
-    setError(null);
-
+  const apply = useCallback(async (next: string) => {
     // A URL that cannot be reached is not stored. Only a verified one is.
-    try {
-      await verifyConnection(candidate);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-      setChecking(false);
-      return;
-    }
-
-    await setServerUrl(candidate);
+    await verifyConnection(next);
+    await setServerUrl(next);
     forgetApiUrl();
-    setChecking(false);
 
     try {
       const { reloadAsync } = await import("expo-updates");
@@ -66,66 +37,34 @@ export function ServerSection() {
     } catch {
       // The address is stored; the next launch picks it up.
     }
-  }, [text]);
+  }, []);
+
+  const display = saved ?? defaultApiUrl();
 
   return (
-    <View style={styles.wrap}>
-      <TextInput
-        style={[
-          styles.input,
-          {
-            backgroundColor: theme.backgroundElement,
-            color: theme.text,
-          },
-        ]}
-        placeholder="https://your-server.example"
-        placeholderTextColor={theme.textSecondary}
-        value={text}
-        onChangeText={(next) => {
-          setText(next);
-          setError(null);
-        }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        inputMode="url"
+    <>
+      <ValueRow
+        subtitle="Server URL"
+        value={display === "" ? null : display}
+        placeholder="Not set"
+        onPress={() => setOpen(true)}
       />
-
-      {effective === "" && (
-        <ThemedText themeColor="textSecondary" style={styles.hint}>
-          No server configured. The app cannot sync until you set one.
-        </ThemedText>
+      {/*
+        Conditional render so each open starts with a fresh draft. The
+        EditorModal's own draft state is initialised from `initialValue`
+        on mount; remounting on open is what keeps things consistent
+        without a reset effect.
+      */}
+      {open && (
+        <EditorModal
+          visible
+          title="Server URL"
+          initialValue={display}
+          placeholder="https://your-server.example"
+          apply={apply}
+          onDismiss={() => setOpen(false)}
+        />
       )}
-
-      <Host colorScheme={scheme} matchContents>
-        <Button onClick={() => void apply()} enabled={dirty && !checking}>
-          <Text>{checking ? "Checking…" : "Restart to apply"}</Text>
-        </Button>
-      </Host>
-
-      {error !== null && (
-        <ThemedText style={[styles.error, { color: theme.error }]}>
-          {error}
-        </ThemedText>
-      )}
-    </View>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    gap: Spacing.two,
-  },
-  input: {
-    ...Typography.noteBody,
-    borderRadius: Spacing.two,
-    padding: Spacing.two,
-    minHeight: 48,
-  },
-  hint: {
-    ...Typography.small,
-  },
-  error: {
-    ...Typography.small,
-  },
-});

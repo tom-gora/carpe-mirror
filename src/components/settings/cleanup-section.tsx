@@ -51,8 +51,8 @@ export function CleanupSection() {
   /**
    * The interval the slider is showing.
    *
-   * While cleanup is off this is a draft — moving the slider changes what
-   * the user sees but writes nothing. While on it is the stored value.
+   * While cleanup is off this is a draft — it changes what the user sees but
+   * writes nothing. While on it is the stored value.
    */
   const [draftStep, setDraftStep] = useState(2);
 

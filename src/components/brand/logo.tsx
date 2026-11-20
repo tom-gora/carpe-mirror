@@ -1,20 +1,11 @@
 /**
  * The carpe logo: a raised hand with the wordmark running across its palm.
  *
- * The hand keeps its own gradient. The wordmark takes the app's foreground
- * colour, so it reads correctly in both light and dark mode.
- *
- * The wordmark also picks up a stroke of the same colour, baked into the SVG
- * in Inkscape. It thickens the letterforms enough that they read at small
- * sizes without going to a heavier weight.
- *
- * The path data comes from `logo2.svg` in the docs folder, which is the
- * source of truth for the artwork. It lives here as a component rather than
- * as an image file so the wordmark can be coloured from the theme.
+ * The wordmark takes the app's foreground colour and carries a stroke of the
+ * same colour, baked into the SVG, so it reads at small sizes.
  *
  * `react-native-svg` does not parse the namespace-tagged attributes Inkscape
- * exports, so the paths here are kept to `d`, `fill` and `stroke`. The `<G>`
- * wrapper carries the slight translation Inkscape applied to the artwork.
+ * exports, so the paths are kept to `d`, `fill` and `stroke`.
  */
 
 import Svg, { Defs, G, LinearGradient, Path, Stop } from "react-native-svg";

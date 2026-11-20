@@ -1,8 +1,6 @@
-// Recognises the server's echo of this client's own write. The server
-// pushes every event to every client, including the one whose write
-// caused it; without the echo check, reacting to the own write would
-// trigger a sync — and a sync runs the cleanup, so a settings write
-// would trigger a sweep.
+// Recognises the server's echo of this client's own write. Reacting to the
+// echo would trigger a sync, and a sync runs the cleanup — so a settings
+// write would trigger a sweep.
 
 /** The id of the last note write this client made, or an empty string. */
 let lastNoteWriteId = '';
@@ -25,15 +23,7 @@ export function notePush(writeId: string): void {
   lastNoteWriteId = writeId;
 }
 
-/**
- * Records that this client wrote the shared settings.
- *
- * The server broadcasts a settings change to every client, including the one
- * that made it. Reacting to that broadcast would sync this client, and a sync
- * runs the cleanup — so a settings write would trigger a sweep at the moment
- * the user touched the control. The sweep belongs to the schedule, not to the
- * settings screen.
- */
+/** Records that this client wrote the shared settings. */
 export function noteSettingsWrite(writeId: string): void {
   lastSettingsWriteId = writeId;
 }

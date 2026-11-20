@@ -26,18 +26,12 @@ const (
 	defaultCleanupIntervalDays = 30
 	cleanupSettleDelay         = 500 * time.Millisecond
 
-	// cleanupSettingsGrace is how long a sweep waits after the shared
-	// settings were written.
+	// How long a sweep waits after the shared settings were written.
 	//
-	// A sweep and a settings write can otherwise race. The sweep reads the
-	// interval that is stored at the moment it runs, so if the sweep lands
-	// first it uses the OLD interval — and if the user had just raised the
-	// interval to keep more notes, the sweep deletes notes the new setting
-	// would have kept.
-	//
-	// Waiting a moment after a settings write makes the new value the one
-	// the sweep uses. The delay is short enough that the sweep still happens
-	// on the day it is due.
+	// A sweep and a settings write can otherwise race: the sweep reads the
+	// interval stored at the moment it runs, so if it lands first it uses the
+	// OLD interval — and a user who had just raised the interval to keep
+	// more notes would lose them anyway.
 	cleanupSettingsGrace = 2 * time.Minute
 )
 
@@ -176,7 +170,7 @@ func runCleanup(store *Store, now time.Time) bool {
 	)
 
 	// Tick the revision only when the sweep actually changed something. The
-	// check runs every five minutes — ticking on every check would make the
+	// check runs every five minutes; ticking on every check would make the
 	// clients pull their whole history several times a day for nothing.
 	if marked > 0 || removed > 0 {
 		if _, err := store.BumpRevision(); err != nil {

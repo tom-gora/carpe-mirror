@@ -24,9 +24,8 @@ type server struct {
 	// uses the new interval rather than the one it is replacing.
 	lastSettingsWrite atomic.Int64
 
-	// Sweep hold for the seeding script: pauses the sweep without touching
-	// the cleanup settings (the seed must not change the very interval the
-	// user is testing).
+	// Sweep hold for the seed script: pauses the sweep without touching the
+	// cleanup settings.
 	sweepHoldUntil atomic.Int64
 }
 

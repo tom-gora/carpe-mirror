@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   TextInput,
   View,
@@ -10,7 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ComposerButtons } from "@/components/composer-buttons";
-import { NoteListFade } from "@/components/note-list-fade";
+import { HeaderVignette } from "@/components/header-vignette";
 import { NoteRow } from "@/components/note-row";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -29,6 +28,7 @@ import {
   type Note,
 } from "@/data/notes";
 import { debug } from "@/data/debug";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { useTheme } from "@/hooks/use-theme";
 
 function formatHeaderDate(date: Date): { headline: string; sub: string } {
@@ -44,6 +44,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { syncNow, onChanged } = useSync();
+  const keyboardHeight = useKeyboardHeight();
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [draft, setDraft] = useState("");
@@ -54,8 +55,7 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    // The database read is async, so this does not setState synchronously
-    // during render. The flag guards against setting state after unmount.
+    // The flag guards against setting state after unmount.
     let cancelled = false;
     (async () => {
       const { from, to } = localDayBounds();
@@ -98,9 +98,16 @@ export default function HomeScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      {/*
+        On iOS this pads the content by the keyboard height. On Android the
+        manifest's adjustResize already shrinks the window to the keyboard's
+        top edge, so the composer rides up on its own and the padding here
+        works out to nothing.
+      */}
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={0}
       >
         <View
           style={[
@@ -150,7 +157,7 @@ export default function HomeScreen() {
             contentContainerStyle={styles.listContent}
           />
 
-          <NoteListFade />
+          <HeaderVignette />
         </View>
 
         <View
@@ -158,7 +165,10 @@ export default function HomeScreen() {
             styles.composer,
             {
               borderTopColor: theme.backgroundElement,
-              paddingBottom: insets.bottom + Spacing.two,
+              // The navigation-bar inset only applies while the keyboard
+              // is closed.
+              paddingBottom:
+                (keyboardHeight > 0 ? 0 : insets.bottom) + Spacing.two,
             },
           ]}
         >

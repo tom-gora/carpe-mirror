@@ -14,40 +14,35 @@ import (
 type Event struct {
 	Type string `json:"type"`
 
-	// Settings carries the new shared cleanup configuration. It is set only
-	// on a settings_changed event.
+	// The new shared cleanup configuration. Set only on a settings_changed
+	// event.
 	Settings *CleanupSettings `json:"settings,omitempty"`
 
-	// WriteID identifies the write that caused the event. The client that
-	// made the write recognises the event by this id and does not react to
-	// its own change.
+	// Identifies the write that caused the event, so the client that made
+	// it does not react to its own change.
 	WriteID string `json:"writeId,omitempty"`
 }
 
 // EventDataChanged tells a client that the notes on the server have changed
-// and it should re-fetch them. The client then does a normal GET.
+// and it should re-fetch them.
 const EventDataChanged = "data_changed"
 
 // EventSettingsChanged tells a client that the shared cleanup configuration
-// has changed. The new values travel with the event, so the client applies
-// them straight away — no fetch, and no note sync.
+// has changed.
 //
-// Settings have their own event rather than sharing the notes one, because
-// the two need different reactions. A notes change means "re-fetch the
-// notes". A settings change means "apply these values", and nothing else. If
-// they shared a signal, a settings change would drag the whole note path
-// along with it — and a note sync runs the cleanup, so touching the settings
-// slider could delete notes.
+// Two events, not one: a notes change means "re-fetch"; a settings change
+// means "apply these values, and nothing else". Sharing a signal would drag
+// the note path along with it — and a note sync runs the cleanup, so
+// touching the slider could delete notes.
 const EventSettingsChanged = "settings_changed"
 
 type hub struct {
 	mu      sync.Mutex
 	clients map[*websocket.Conn]context.CancelFunc
 
-	// ctx is the context every broadcast uses. It belongs to the hub, not to
-	// any request: a request context is cancelled when its handler returns,
-	// and a write on a cancelled context fails — which the server would then
-	// read as "this client is gone" and drop it.
+	// The context every broadcast uses. It belongs to the hub, not to any
+	// request: a request context is cancelled when its handler returns, and
+	// a write on a cancelled context fails.
 	ctx    context.Context
 	cancel context.CancelFunc
 }

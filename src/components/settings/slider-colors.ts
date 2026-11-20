@@ -1,20 +1,14 @@
 /**
  * The colours the cleanup slider is drawn with.
  *
- * Material 3 draws a disabled control in `onSurface` at a reduced opacity,
- * and picks between the enabled and disabled colours with a single `enabled`
- * flag. That flag also decides whether the control responds to input, so the
- * two cannot be separated through the component's own API.
+ * Material 3 picks the enabled or disabled palette with a single `enabled`
+ * flag, and that flag also decides whether the control responds to input —
+ * so the two cannot be separated through the component's API. The disabled
+ * colours are therefore put in the enabled slots; the slider stays
+ * interactive either way, only the paint changes.
  *
- * The enabled colours are therefore copied into the enabled slots, and the
- * disabled colours are put in those same slots when the control should look
- * inactive. The slider stays interactive either way; only the paint changes.
- *
- * The one rule that matters is that a tick takes the colour of the *other*
- * track: a tick on the filled track is drawn in the colour of the empty one,
- * and a tick on the empty track in the colour of the filled one. That is what
- * Material 3 does, and it is what makes the ticks read against whatever they
- * sit on.
+ * A tick takes the colour of the *other* track, which is what Material 3
+ * does and what makes the ticks read against whatever they sit on.
  */
 
 import {
@@ -31,13 +25,6 @@ export type SliderColors = {
   inactiveTickColor: string;
 };
 
-/**
- * The colours of an active slider.
- *
- * Material 3 fills the track with the primary colour and leaves the rest in
- * the secondary container. The ticks sit on the opposite track from the one
- * they are drawn on, so that they read against it.
- */
 export function activeSliderColors(colors: ThemeColors): SliderColors {
   return {
     thumbColor: colors.primary,
@@ -48,6 +35,13 @@ export function activeSliderColors(colors: ThemeColors): SliderColors {
   };
 }
 
+/**
+ * The colours of a slider that looks inactive but still responds.
+ *
+ * Material 3's disabled slider: `onSurface` at 38% for the thumb and the
+ * filled part of the track, at 12% for the rest. Resolved against the
+ * background, because a native control paints an opaque colour.
+ */
 export function inactiveSliderColors(colors: ThemeColors): SliderColors {
   const background = colors.background;
 
