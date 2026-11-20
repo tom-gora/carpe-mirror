@@ -231,7 +231,24 @@ func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 
 	logDebug("listed %d live and %d deleted note(s) in [%d, %d)", len(live), len(deleted), from, to)
 
-	writeJSON(w, http.StatusOK, noteList{Notes: live, Deleted: deleted})
+	// The revision, so the client can tell whether anything structural has
+	// happened since it last looked.
+	s.op.Lock()
+	revision, err := s.store.CurrentRevision()
+	s.op.Unlock()
+	if err != nil {
+		log.Printf("read revision: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not read the revision")
+		return
+	}
+
+	logDebug("notes revision %d", revision)
+
+	writeJSON(w, http.StatusOK, noteList{
+		Notes:    live,
+		Deleted:  deleted,
+		Revision: revision,
+	})
 }
 
 // noteList is what GET /notes returns.
@@ -241,6 +258,13 @@ type noteList struct {
 	// Notes that have been deleted. The client marks its own copies of these
 	// deleted so they are never displayed, and never pushed back.
 	Deleted []Note `json:"deleted"`
+	// The notes revision.
+	//
+	// It counts the structural changes to the notes: an insert, a deletion,
+	// and the cleanup. The client caches the revision it has seen and pulls
+	// everything when the server's is higher, because a structural change is
+	// the only thing that can add or remove a day from its history.
+	Revision int64 `json:"revision"`
 }
 
 // noteWrite is the body of POST /notes.
@@ -293,10 +317,32 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 		logDebug("note %s already existed — ignored", stored.ID)
 	}
 
+	// A new note is a structural change: it may have landed on a day the
+	// other clients have never seen.
+	s.op.Lock()
+	revision, err := s.store.BumpRevision()
+	s.op.Unlock()
+	if err != nil {
+		log.Printf("bump revision: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not bump the revision")
+		return
+	}
+
+	logDebug("notes revision %d", revision)
+
 	// Tell any other clients that something changed.
 	s.hub.broadcast(Event{Type: EventDataChanged, WriteID: write.WriteID})
 
-	writeJSON(w, http.StatusOK, stored)
+	// The revision goes back with the write, so the client that made it can
+	// record it and not pull everything because of its own write.
+	writeJSON(w, http.StatusOK, noteWriteResponse{Note: stored, Revision: revision})
+}
+
+// noteWriteResponse is what POST /notes returns.
+type noteWriteResponse struct {
+	Note
+	// The notes revision after this write.
+	Revision int64 `json:"revision"`
 }
 
 // handleDeleteNote marks a note as deleted.
@@ -325,6 +371,18 @@ func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logDebug("marked note %s deleted", id)
+
+	// A deletion is a structural change: it may have emptied a day.
+	s.op.Lock()
+	revision, err := s.store.BumpRevision()
+	s.op.Unlock()
+	if err != nil {
+		log.Printf("bump revision: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not bump the revision")
+		return
+	}
+
+	logDebug("notes revision %d", revision)
 
 	s.hub.broadcast(Event{Type: EventDataChanged})
 	w.WriteHeader(http.StatusNoContent)

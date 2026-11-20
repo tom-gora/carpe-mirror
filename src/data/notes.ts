@@ -93,6 +93,27 @@ export async function listDaysWithNotes(): Promise<NoteDay[]> {
   return [...days.values()].sort((a, b) => b.from - a.from);
 }
 
+/**
+ * The first and last of a list of days.
+ *
+ * The days come newest first, so the first is the newest and the last is the
+ * oldest. Null when there are none.
+ *
+ * Used to tell whether the days changed across a pull.
+ */
+export type DaySpan = {
+  /** The newest day, as 'YYYY-MM-DD'. */
+  newest: string;
+  /** The oldest day, as 'YYYY-MM-DD'. */
+  oldest: string;
+};
+
+/** The span of a list of days, or null when there are none. */
+export function daySpanOf(days: NoteDay[]): DaySpan | null {
+  if (days.length === 0) return null;
+  return { newest: days[0].key, oldest: days[days.length - 1].key };
+}
+
 /** The local date of a moment, as 'YYYY-MM-DD'. */
 export function dayKey(date: Date): string {
   const yyyy = String(date.getFullYear()).padStart(4, '0');

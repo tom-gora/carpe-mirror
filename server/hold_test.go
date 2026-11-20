@@ -26,10 +26,10 @@ func TestHoldKeepsTheServerFromSweeping(t *testing.T) {
 	if !srv.sweepsAreHeld(now) {
 		t.Error("the hold was not recorded")
 	}
-	if !srv.sweepsAreHeld(now.Add(4*time.Minute)) {
+	if !srv.sweepsAreHeld(now.Add(4 * time.Minute)) {
 		t.Error("the hold ended early")
 	}
-	if srv.sweepsAreHeld(now.Add(6*time.Minute)) {
+	if srv.sweepsAreHeld(now.Add(6 * time.Minute)) {
 		t.Error("the hold lasted too long")
 	}
 

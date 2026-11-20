@@ -12,7 +12,10 @@ import { debug } from '@/data/debug';
 import { createEventsClient } from '@/data/events';
 import { isOwnNoteEvent, isOwnSettingsEvent } from '@/data/own-poke';
 import { setCleanupSettings, type CleanupSettings } from '@/data/settings';
-import { sync as runSync } from '@/data/sync';
+import {
+  checkDayList,
+  sync as runSync,
+} from '@/data/sync';
 import { scheduleCleanup } from '@/sync/cleanup';
 
 type SyncContextValue = {
@@ -24,6 +27,20 @@ type SyncContextValue = {
   onSettingsChanged: (
     listener: (settings: CleanupSettings) => void
   ) => () => void;
+  /**
+   * Says whether the day list should be kept up to date.
+   *
+   * The Read screen sets this while it is focused. It is what makes a pull
+   * notice that the server has days this client has never seen.
+   */
+  setWantsDayCheck: (wants: boolean) => void;
+  /**
+   * Brings the local day list in line with the server's.
+   *
+   * Cheap when the two already agree, and pulls the whole history when they
+   * do not.
+   */
+  checkDayList: () => void;
 };
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -74,6 +91,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     syncNowRef.current = syncNow;
   }, [syncNow]);
 
+  // Whether anything wants the day list kept up to date. Mirrored here so the
+  // WebSocket callback can read it without re-subscribing.
+  const dayCheckWantedRef = useRef(false);
+
+  // The pending day-list check, if a broadcast has armed one.
+  //
+  // The server broadcasts once per structural change, so a seed that posts a
+  // hundred notes fires a hundred broadcasts in a few seconds. Running the
+  // check on every one would do a hundred full pulls of the history. The
+  // debounce collapses the storm: each new broadcast resets the timer, and
+  // the check only runs once the server has been quiet for the window.
+  //
+  // 500 ms is invisible to the user — a day that just appeared on the wheel
+  // is something they did not know to look for yet — and it is comfortably
+  // longer than a typical burst of seed posts, so one quiet period ends the
+  // storm.
+  const dayCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     const stopCleanup = scheduleCleanup(notify);
     return stopCleanup;
@@ -97,6 +132,23 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
         debug('sync', 'trigger: server says notes changed');
         syncNowRef.current();
+
+        // The notes that changed may be on a day this client has never seen.
+        // The day list only matters to the Read screen, so the check only
+        // runs while that screen is focused — and only after the broadcast
+        // storm has settled, so a hundred writes trigger one full pull, not
+        // a hundred.
+        if (dayCheckWantedRef.current) {
+          if (dayCheckTimerRef.current !== null) {
+            clearTimeout(dayCheckTimerRef.current);
+          }
+          dayCheckTimerRef.current = setTimeout(() => {
+            dayCheckTimerRef.current = null;
+            void checkDayList().then((result) => {
+              if (result?.changed) notify();
+            });
+          }, 500);
+        }
       },
       // The server says the shared settings changed. The new values come
       // with the event, so they are applied straight away.
@@ -132,6 +184,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => {
       subscription.remove();
       events.stop();
+      if (dayCheckTimerRef.current !== null) {
+        clearTimeout(dayCheckTimerRef.current);
+        dayCheckTimerRef.current = null;
+      }
     };
   }, [notify, notifySettings]);
 
@@ -169,9 +225,25 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const setWantsDayCheckNow = useCallback((wants: boolean) => {
+    dayCheckWantedRef.current = wants;
+  }, []);
+
+  const checkDayListNow = useCallback(() => {
+    void checkDayList().then((result) => {
+      if (result?.changed) notify();
+    });
+  }, [notify]);
+
   return (
     <SyncContext.Provider
-      value={{ syncNow, onChanged, onSettingsChanged }}
+      value={{
+        syncNow,
+        onChanged,
+        onSettingsChanged,
+        setWantsDayCheck: setWantsDayCheckNow,
+        checkDayList: checkDayListNow,
+      }}
     >
       {children}
     </SyncContext.Provider>
@@ -192,5 +264,7 @@ export function useSync(): SyncContextValue {
     syncNow: () => {},
     onChanged: () => () => {},
     onSettingsChanged: () => () => {},
+    setWantsDayCheck: () => {},
+    checkDayList: () => {},
   };
 }

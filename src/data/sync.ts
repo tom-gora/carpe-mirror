@@ -1,5 +1,7 @@
 import { debug } from '@/data/debug';
 import {
+  daySpanOf,
+  listDaysWithNotes,
   listNotesForDay,
   listUnsyncedNotes,
   localDayBounds,
@@ -16,7 +18,9 @@ import {
   postNote,
 } from '@/data/remote';
 import {
+  getNotesRevision,
   setCleanupSettings,
+  setNotesRevision,
   type CleanupSettings,
 } from '@/data/settings';
 import { performCleanup } from '@/sync/cleanup';
@@ -92,6 +96,13 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     } else if (result.deleted) {
       deletedRemotely.push(note.id);
     }
+
+    // The server bumped its revision for this write and told us the new
+    // value. Recording it means this client's own write does not look like a
+    // change it missed, and it does not pull its whole history for nothing.
+    if (result.revision > 0) {
+      await setNotesRevision(result.revision);
+    }
   }
 
   if (accepted.length > 0) {
@@ -132,6 +143,7 @@ async function pull(scope: SyncScope): Promise<{
   changed: boolean;
   pulled: number;
   serverIds: Set<string>;
+  revision: number;
 }> {
   const { from, to } = pullWindow(scope);
   const remote = await fetchNotes(from, to);
@@ -156,7 +168,12 @@ async function pull(scope: SyncScope): Promise<{
 
 
   if (live.length === 0 && deleted.length === 0) {
-    return { changed: false, pulled: 0, serverIds: new Set() };
+    return {
+      changed: false,
+      pulled: 0,
+      serverIds: new Set(),
+      revision: remote.revision ?? 0,
+    };
   }
 
   const before = await countNotesBetween(from, to);
@@ -180,6 +197,7 @@ async function pull(scope: SyncScope): Promise<{
     changed: after !== before || deleted.length > 0,
     pulled: live.length,
     serverIds: new Set([...live, ...deleted].map((n) => n.id)),
+    revision: remote.revision ?? 0,
   };
 }
 
@@ -336,3 +354,84 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
     return { changed: false, pushed: 0, pulled: 0, deleted: 0 };
   }
 }
+
+/**
+ * Makes sure the local day list matches the server's.
+ *
+ * A pull covers a range of time, and the range the day list needs is not the
+ * range the notes need: the day list spans the whole history, while a normal
+ * pull covers today. So the whole history is pulled — but only when the
+ * server says something happened that could have changed the day list.
+ *
+ * The server keeps a revision that counts those changes: an insert, a
+ * deletion, and the cleanup. A day can only appear or disappear because of
+ * one of them, so a revision that has not moved means the day list cannot
+ * have changed.
+ *
+ * The caller decides when this runs. The Read screen runs it when it gains
+ * focus, and when the server says the notes changed while it is focused.
+ * Everywhere else the day list does not matter, so nothing is spent on it.
+ *
+ * This is its own operation rather than a side effect of a pull, so that
+ * switching to the Read screen always checks, even when a sync happened to be
+ * running at that moment.
+ *
+ * Returns null when nothing was pulled, or when the comparison could not be
+ * made.
+ */
+export async function checkDayList(): Promise<SyncResult | null> {
+  try {
+    // The day list as it is now, before anything is pulled. It is compared
+    // with the one after the pull, to see whether the days changed.
+    const localDays = daySpanOf(await listDaysWithNotes());
+
+    const pulled = await pull('today');
+    const cached = await getNotesRevision();
+
+    debug('sync', 'revision check', {
+      server: pulled.revision,
+      cached,
+      differ: pulled.revision !== cached,
+    });
+
+    // Any difference means the server has done something this client has not
+    // seen. Comparing for inequality rather than for "the server is ahead"
+    // matters because the server's revision can go backwards: if the server
+    // is ever reset, a client that only checked for "ahead" would decide it
+    // was up to date and never pull again.
+    if (pulled.revision === cached) return null;
+
+    debug('sync', 'the server changed, pulling everything');
+    const full = await pull('all');
+    const restored = await repushOrphans('all', full.serverIds);
+
+    // The revision moves with the history, so it is recorded here rather
+    // than when the notes were pulled. A client that pulled everything has
+    // seen everything the server has.
+    //
+    // The server's number is stored as it is, not the larger of the two. The
+    // server's revision can go backwards if it is ever reset, and the client
+    // has to follow it back down or it would keep thinking it was behind.
+    await setNotesRevision(full.revision);
+
+    // The day list may have changed even when the note count did not: a pull
+    // can add a day and remove another, leaving the count the same — and the
+    // wheel would then keep showing the old days.
+    const after = daySpanOf(await listDaysWithNotes());
+    const daysChanged =
+      after === null ||
+      after.newest !== localDays?.newest ||
+      after.oldest !== localDays?.oldest;
+
+    return {
+      changed: pulled.changed || full.changed || daysChanged,
+      pushed: restored,
+      pulled: pulled.pulled + full.pulled,
+      deleted: 0,
+    };
+  } catch (error) {
+    debug('sync', 'revision check failed', { error: String(error) });
+    return null;
+  }
+}
+

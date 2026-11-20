@@ -5,6 +5,7 @@ import {
   CLEANUP_INTERVAL_KEY,
   CLEANUP_LAST_RUN_KEY,
   CLEANUP_LAST_ZONE_KEY,
+  NOTES_REVISION_KEY,
   THEME_KEY,
 } from '@/data/settings-keys';
 
@@ -110,6 +111,27 @@ export async function getCleanupLastRunZone(): Promise<string | null> {
 
 export async function setCleanupLastRunZone(zone: string): Promise<void> {
   await setSetting(CLEANUP_LAST_ZONE_KEY, zone);
+}
+
+/**
+ * The notes revision this device has seen.
+ *
+ * Zero when it has never seen one, which reads as "the server has done
+ * something since you last looked" — the right answer for a fresh device.
+ */
+export async function getNotesRevision(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    NOTES_REVISION_KEY,
+  );
+  const value = Number(row?.value);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** Records the notes revision this device has seen. */
+export async function setNotesRevision(revision: number): Promise<void> {
+  await setSetting(NOTES_REVISION_KEY, String(revision));
 }
 
 async function setSetting(key: string, value: string): Promise<void> {

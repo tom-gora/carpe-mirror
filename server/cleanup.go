@@ -13,7 +13,17 @@ const (
 	settingCleanupInterval = "cleanup.intervalDays"
 	settingCleanupLastRun  = "cleanup.lastRunDate"
 	settingCleanupLastZone = "cleanup.lastRunZone"
+
+	// settingNotesRevision counts the structural changes to the notes.
+	settingNotesRevision = "notes.revision"
 )
+
+// revisionResetCeiling is where the notes revision starts over.
+//
+// It is far above anything real. The point is to keep the number tidy
+// rather than to prevent an overflow, which an int64 would take longer than
+// the life of the universe to reach.
+const revisionResetCeiling = 1_000_000
 
 const (
 	defaultCleanupIntervalDays = 30
@@ -178,6 +188,18 @@ func runCleanup(store *Store, now time.Time) bool {
 		"cleanup: marked %d note(s), removed %d note(s) (interval %dd, enabled %t)",
 		marked, removed, settings.CleanupIntervalDays, settings.CleanupEnabled,
 	)
+
+	// The sweep removed days, so the other clients have to hear about it.
+	//
+	// This is ticked only when the sweep actually ran, not on every check.
+	// The check happens every five minutes; ticking there would make the
+	// clients pull their whole history several times a day for nothing.
+	if marked > 0 || removed > 0 {
+		if _, err := store.BumpRevision(); err != nil {
+			log.Printf("cleanup: bump revision: %v", err)
+		}
+	}
+
 	return true
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DayScroller } from "@/components/read/day-scroller";
@@ -31,7 +32,7 @@ import {
  * the notes were written.
  */
 export default function ReadScreen() {
-  const { onChanged } = useSync();
+  const { onChanged, setWantsDayCheck, checkDayList } = useSync();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
 
@@ -108,6 +109,29 @@ export default function ReadScreen() {
         void refresh(selectedKeyRef.current);
       }),
     [onChanged, refresh],
+  );
+
+  /**
+   * This screen is the only thing that shows the day list, so it is the only
+   * thing that cares whether the list is up to date.
+   *
+   * While it is focused, the server's day list is compared against the local
+   * one, and the whole history is pulled if they differ. That is what brings
+   * in days the client has never seen — the notes themselves arrive through
+   * the normal pull, but only today's.
+   *
+   * The flag is cleared when the screen loses focus, so a backgrounded app
+   * never pulls a whole history it does not need.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      setWantsDayCheck(true);
+      checkDayList();
+
+      return () => {
+        setWantsDayCheck(false);
+      };
+    }, [checkDayList, setWantsDayCheck]),
   );
 
   // Load the notes when the selected day changes.

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -156,6 +157,73 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 		notes = append(notes, n)
 	}
 	return notes, rows.Err()
+}
+
+// BumpRevision increments the notes revision and returns the new value.
+//
+// The revision counts the structural changes to the notes: an insert, a
+// deletion, and the cleanup. A client compares the revision it last saw
+// against the current one, and pulls everything when they differ — because a
+// structural change is the only thing that can add or remove a day from its
+// history.
+//
+// A counter rather than a timestamp, because two changes in the same
+// millisecond would be indistinguishable with a timestamp.
+//
+// The read and the write are one operation as far as other goroutines are
+// concerned, because the store holds a single connection.
+func (s *Store) BumpRevision() (int64, error) {
+	var current int64
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&current)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("read revision: %w", err)
+	}
+
+	next := current + 1
+
+	// The counter is reset now and then so it cannot grow without bound.
+	//
+	// A reset is safe because the client compares for *inequality*, not for
+	// "the server is ahead". It sees a different number, pulls everything
+	// once, stores the new number and is back in step.
+	//
+	// The ceiling is far above anything real — it would take a million
+	// writes a second for two hundred thousand years — so this is about
+	// keeping the number tidy, not about overflow.
+	if next >= revisionResetCeiling {
+		next = 1
+	}
+
+	if _, err := s.db.Exec(
+		`INSERT INTO settings (key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		settingNotesRevision, strconv.FormatInt(next, 10),
+	); err != nil {
+		return 0, fmt.Errorf("write revision: %w", err)
+	}
+
+	return next, nil
+}
+
+// CurrentRevision reads the notes revision.
+//
+// Zero when it has never been bumped, which every client reads as "there has
+// been a change since you last looked".
+func (s *Store) CurrentRevision() (int64, error) {
+	var value string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read revision: %w", err)
+	}
+
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, nil
+	}
+	return n, nil
 }
 
 // PutNote stores a note.
