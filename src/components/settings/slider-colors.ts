@@ -48,23 +48,6 @@ export function activeSliderColors(colors: ThemeColors): SliderColors {
   };
 }
 
-/**
- * The colours of a slider that looks inactive but still responds.
- *
- * These are the colours Material 3 uses for a disabled slider: `onSurface` at
- * 38% for the thumb and the filled part of the track, and at 12% for the rest
- * of the track.
- *
- * A tick takes the colour of the *other* track, which is what Material 3
- * does for both the enabled and the disabled palette. A tick on the filled
- * track is drawn in the weaker colour so that it reads against the fill, and
- * a tick on the empty track is drawn in the stronger colour so that it reads
- * against that.
- *
- * The colours are made opaque against the background the slider sits on,
- * because that is what a native control paints: a translucent colour over the
- * surface behind it, resolved to a single colour.
- */
 export function inactiveSliderColors(colors: ThemeColors): SliderColors {
   const background = colors.background;
 

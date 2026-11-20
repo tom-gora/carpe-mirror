@@ -1,40 +1,18 @@
-/**
- * The operation lock.
- *
- * Cleanup and note synchronisation must not run at the same time on one
- * device, so both go through here. The work is queued on a promise chain:
- * each caller waits for the one before it.
- *
- * A caller that arrives while another is running waits its turn. It does not
- * fail — the cleanup timer fires every minute and a sync can easily be running
- * at that moment, and refusing the cleanup would only leave the work undone.
- *
- * The lock is NOT reentrant. A caller that is *inside* a locked section must
- * call the underlying work directly — taking the lock again would make each
- * wait for the other, and hang. The section is given a token, and taking the
- * lock with a token that is already held turns that mistake into an error
- * instead of a silent freeze.
- */
+// Cleanup and sync must not run at the same time on one device, so both
+// go through here. Work is queued on a promise chain — a caller arriving
+// while another is running waits its turn. (Refusing it would leave work
+// undone; an unhandled rejection becomes Expo's red error screen.)
+//
+// Not reentrant: a caller inside a locked section calling back into the
+// lock would deadlock. The token the section is given turns that mistake
+// into an error instead of a silent freeze.
 
 let tail: Promise<void> = Promise.resolve();
 
-/** The token of the section currently running, if any. */
 let heldToken: symbol | null = null;
 
-/**
- * A token identifying the locked section a caller is inside.
- *
- * A caller inside a section passes this token back when it takes the lock
- * again, and is rejected rather than deadlocking. A caller from outside passes
- * nothing and simply waits its turn.
- */
 export type LockToken = symbol;
 
-/**
- * Serializes cleanup and sync work on this device.
- *
- * The work is called with a token that identifies its own locked section.
- */
 export function withOperationLock<T>(
   work: (token: LockToken) => Promise<T>,
   token?: LockToken,

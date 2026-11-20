@@ -27,13 +27,12 @@ func envOr(key, fallback string) string {
 
 func main() {
 	debug := flag.Bool("debug", false, "log detailed events (CRUD details, connections, sync)")
+	port := flag.String("port", envOr("PORT", "8080"), "listen port")
+	dbPath := flag.String("db-file-name", envOr("DB_PATH", "notes.db"), "SQLite file")
 	flag.Parse()
 	debugEnabled = *debug
 
-	port := envOr("PORT", "8080")
-	dbPath := envOr("DB_PATH", "notes.db")
-
-	store, err := OpenStore(dbPath)
+	store, err := OpenStore(*dbPath)
 	if err != nil {
 		log.Fatalf("carpe-server: %v", err)
 	}
@@ -45,12 +44,12 @@ func main() {
 	defer stop()
 
 	httpServer := &http.Server{
-		Addr:              ":" + port,
+		Addr:              ":" + *port,
 		Handler:           srv.routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// Catch up on a cleanup that was due while the server was closed.
+	// Catch up on a cleanup that came due while the server was off.
 	srv.op.Lock()
 	runStartupCleanup(store, time.Now())
 	srv.op.Unlock()
@@ -60,7 +59,7 @@ func main() {
 	scheduleCleanup(srv, store, &srv.op, cleanupStop)
 
 	go func() {
-		log.Printf("carpe-server listening on :%s (db: %s)", port, dbPath)
+		log.Printf("carpe-server listening on :%s (db: %s)", *port, *dbPath)
 		logDebug("debug logging enabled")
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("carpe-server: %v", err)
@@ -76,8 +75,7 @@ func main() {
 		log.Printf("carpe-server: shutdown: %v", err)
 	}
 
-	// The hub owns the context its broadcasts use, so it has to be closed
-	// after the server stops serving — otherwise a broadcast in flight would
-	// write on a context that outlives the process.
+	// The hub owns the broadcast context; close it after the server stops
+	// serving so an in-flight broadcast can't outlive the process.
 	srv.hub.close()
 }

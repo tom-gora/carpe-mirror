@@ -1,47 +1,23 @@
-/**
- * The colours the app uses.
- *
- * The palette is Material 3's, taken from the device on Android 12+ — so the
- * app picks up the user's wallpaper colours the way native apps do. On older
- * Android versions and on web there is no such palette, and the static
- * fallback below is used instead.
- */
+// Material 3 palette on Android 12+ (so the app picks up the wallpaper
+// colours); static fallback on older Android / web.
 
 import { Platform } from 'react-native';
 
-/** The colours the app draws with. */
 export type ThemeColors = {
-  /** Body text. */
   text: string;
-  /** The page behind everything. */
   background: string;
-  /** Raised surfaces — the input box, cards. */
   backgroundElement: string;
-  /** A surface under selection or emphasis. */
   backgroundSelected: string;
-  /** Secondary text — timestamps, hints. */
   textSecondary: string;
-  /** The accent colour — links, active icons, section headers. */
   primary: string;
-  /** The fill behind an accent — the selected segment of a control. */
   primaryContainer: string;
-  /** Text and icons drawn on top of `primaryContainer`. */
   onPrimaryContainer: string;
-  /** Text and icons drawn on top of `primary`. */
   onPrimary: string;
-  /** A low-emphasis container — setting cards, list rows. */
   surfaceContainer: string;
-  /** Hairline dividers. */
   outlineVariant: string;
+  error: string;
 };
 
-/**
- * The fallback palette.
- *
- * Used when the device cannot produce a Material palette (Android below 12,
- * or web). The accent colours are the Material 3 baseline, so the fallback
- * still looks like a Material app rather than a grey one.
- */
 export const FallbackColors: Record<'light' | 'dark', ThemeColors> = {
   light: {
     text: '#1C1B1F',
@@ -55,6 +31,7 @@ export const FallbackColors: Record<'light' | 'dark', ThemeColors> = {
     onPrimary: '#FFFFFF',
     surfaceContainer: '#F3EDF7',
     outlineVariant: '#CAC4D0',
+    error: '#B3261E',
   },
   dark: {
     text: '#E6E1E5',
@@ -68,14 +45,10 @@ export const FallbackColors: Record<'light' | 'dark', ThemeColors> = {
     onPrimary: '#381E72',
     surfaceContainer: '#211F26',
     outlineVariant: '#49454F',
+    error: '#F2B8B5',
   },
 };
 
-/**
- * Maps a Material 3 palette onto the colours the app uses.
- *
- * Material 3 has a much larger role set; these are the closest matches.
- */
 export function fromMaterialColors(material: {
   onSurface: string;
   background: string;
@@ -88,6 +61,7 @@ export function fromMaterialColors(material: {
   onPrimary: string;
   surfaceContainer: string;
   outlineVariant: string;
+  error: string;
 }): ThemeColors {
   return {
     text: material.onSurface,
@@ -101,34 +75,19 @@ export function fromMaterialColors(material: {
     onPrimary: material.onPrimary,
     surfaceContainer: material.surfaceContainer,
     outlineVariant: material.outlineVariant,
+    error: material.error,
   };
 }
 
 export type ThemeColor = keyof ThemeColors;
 
-/**
- * Material 3's disabled-state opacities.
- *
- * A disabled control is drawn in `onSurface` at one of these alphas. The
- * thumb and the filled part of the track use the stronger one; the rest of
- * the track uses the weaker one.
- */
+// Material 3 draws a disabled control in `onSurface` at one of these alphas.
 export const DisabledOpacity = {
   /** The thumb, and the filled part of the track. */
   strong: 0.38,
   /** The unfilled part of the track. */
   weak: 0.12,
 } as const;
-/**
- * Draws a colour at a given opacity, over a background.
- *
- * The result is an opaque colour, which is what a native control draws: it
- * composites the translucent colour over the surface behind it rather than
- * leaving the transparency for the platform to deal with.
- *
- * The colour's own alpha is folded into the opacity, so a colour that is
- * already partly transparent ends up at the product of the two.
- */
 export function withOpacity(
   color: string,
   opacity: number,
@@ -150,13 +109,6 @@ export function withOpacity(
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-/**
- * Parses a hex colour into its channels, or null if it is not one.
- *
- * Handles the three shapes a colour can arrive in: `#rgb`, `#rrggbb`, and
- * `#rrggbbaa`. The Material palette uses the eight digit form, with the
- * alpha at the end.
- */
 function parseHex(
   color: string,
 ): { rgb: [number, number, number]; alpha: number } | null {
@@ -191,12 +143,6 @@ function toHex(channel: number): string {
   return channel.toString(16).padStart(2, '0');
 }
 
-/**
- * How much room the brand logo takes at the top of a screen.
- *
- * The logo is drawn once, over the whole tab navigator, so it never moves
- * between tabs. The screens below just reserve this much space for it.
- */
 export const BrandSpace = {
   /** The logo's width in points. */
   width: 72,

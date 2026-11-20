@@ -68,7 +68,6 @@ export default function HomeScreen() {
     };
   }, []);
 
-  // When a sync brings in notes written elsewhere, re-read the list.
   useEffect(
     () =>
       onChanged(() => {
@@ -151,7 +150,6 @@ export default function HomeScreen() {
             contentContainerStyle={styles.listContent}
           />
 
-          {/* Fades the top of the list into the page background. */}
           <NoteListFade />
         </View>
 
@@ -201,11 +199,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.two,
     flexDirection: "row",
     alignItems: "center",
-    // The logo is out of the flow, so the date is the only flow child and
-    // has to push itself to the right edge.
     justifyContent: "flex-end",
-    // Above the note list, whose fade overlay would otherwise cover the
-    // logo where it hangs over the top of the list.
     zIndex: LAYER_HEADER,
   },
   headerDate: {
@@ -219,11 +213,8 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   headerHeadline: {
-    // The same 32pt heading the Settings screen uses, so every screen's
-    // header text matches in size, position and alignment.
     ...Typography.headline,
     fontWeight: "600",
-    // Shrink to fit rather than wrap when the string is long.
     flexShrink: 0,
   },
   headerSub: {

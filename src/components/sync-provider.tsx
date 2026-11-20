@@ -19,44 +19,23 @@ import {
 import { scheduleCleanup } from '@/sync/cleanup';
 
 type SyncContextValue = {
-  /** Runs a sync pass now. Safe to call at any time. */
   syncNow: () => void;
-  /** Called after a sync pass that changed something. */
   onChanged: (listener: () => void) => () => void;
-  /** Called when the shared settings change on the server. */
   onSettingsChanged: (
     listener: (settings: CleanupSettings) => void
   ) => () => void;
-  /**
-   * Says whether the day list should be kept up to date.
-   *
-   * The Read screen sets this while it is focused. It is what makes a pull
-   * notice that the server has days this client has never seen.
-   */
+  /** Read screen sets this while focused; it gates the day-list check. */
   setWantsDayCheck: (wants: boolean) => void;
-  /**
-   * Brings the local day list in line with the server's.
-   *
-   * Cheap when the two already agree, and pulls the whole history when they
-   * do not.
-   */
+  /** Pulls the whole history when the local day list lags the server's. */
   checkDayList: () => void;
 };
 
 const SyncContext = createContext<SyncContextValue | null>(null);
 
 /**
- * Owns the connection to the server and the sync triggers.
- *
- * Sync happens on four occasions:
- *
- *  - the app comes to the foreground
- *  - the server says the notes changed (over the WebSocket)
- *  - the WebSocket reconnects
- *  - the user adds a note (the Home screen calls `syncNow`)
- *
- * There is no polling timer. The WebSocket is the push channel; the other
- * triggers cover the cases where it is not connected.
+ * Sync triggers: app start, foreground, post-add, WebSocket data_changed,
+ * WebSocket connect/reconnect. No polling — the socket is the push channel,
+ * the other triggers cover the cases where it is not connected.
  */
 export function SyncProvider({ children }: { children: ReactNode }) {
   const listenersRef = useRef(new Set<() => void>());
@@ -84,29 +63,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     });
   }, [notify]);
 
-  // Keep the latest syncNow reachable from the WebSocket callback without
+  // Mirror the latest syncNow so the WebSocket callback can read it without
   // re-creating the socket on every render.
   const syncNowRef = useRef(syncNow);
   useEffect(() => {
     syncNowRef.current = syncNow;
   }, [syncNow]);
 
-  // Whether anything wants the day list kept up to date. Mirrored here so the
-  // WebSocket callback can read it without re-subscribing.
+  // Read screen flips this while focused; the WebSocket callback reads it
+  // without re-subscribing.
   const dayCheckWantedRef = useRef(false);
 
-  // The pending day-list check, if a broadcast has armed one.
-  //
-  // The server broadcasts once per structural change, so a seed that posts a
-  // hundred notes fires a hundred broadcasts in a few seconds. Running the
-  // check on every one would do a hundred full pulls of the history. The
-  // debounce collapses the storm: each new broadcast resets the timer, and
-  // the check only runs once the server has been quiet for the window.
-  //
-  // 500 ms is invisible to the user — a day that just appeared on the wheel
-  // is something they did not know to look for yet — and it is comfortably
-  // longer than a typical burst of seed posts, so one quiet period ends the
-  // storm.
+  // Debounced day-list check. The server broadcasts once per structural
+  // change, so a seed that posts a hundred notes fires a hundred broadcasts
+  // in a few seconds; running the check on each one would do a hundred full
+  // pulls. Each new broadcast resets the timer; the check runs once 500 ms
+  // after the last one.
   const dayCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -116,15 +88,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const events = createEventsClient(
-      // Connected or reconnected: catch up on anything we missed.
       () => {
         debug('sync', 'trigger: websocket connected');
         syncNowRef.current();
       },
-      // The server says the notes changed. Our own write is not news to us,
-      // so there is nothing to fetch for it. The write id says exactly
-      // whether the event was ours — a clock would only guess, and a wrong
-      // guess means a missed change.
       (writeId: string) => {
         if (isOwnNoteEvent(writeId)) {
           debug('sync', 'poke was our own write, ignoring');
@@ -133,11 +100,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         debug('sync', 'trigger: server says notes changed');
         syncNowRef.current();
 
-        // The notes that changed may be on a day this client has never seen.
-        // The day list only matters to the Read screen, so the check only
-        // runs while that screen is focused — and only after the broadcast
-        // storm has settled, so a hundred writes trigger one full pull, not
-        // a hundred.
         if (dayCheckWantedRef.current) {
           if (dayCheckTimerRef.current !== null) {
             clearTimeout(dayCheckTimerRef.current);
@@ -150,11 +112,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           }, 500);
         }
       },
-      // The server says the shared settings changed. The new values come
-      // with the event, so they are applied straight away.
-      //
-      // This deliberately does NOT run a note sync. A note sync runs the
-      // cleanup, and a settings change must never trigger a sweep — the
+      // The settings event must NOT trigger a sync: a sync runs the
+      // cleanup, and touching the slider must never trigger a sweep. The
       // sweep belongs to the schedule, not to the settings screen.
       (settings: CleanupSettings, writeId: string) => {
         if (isOwnSettingsEvent(writeId)) {
@@ -174,9 +133,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         debug('sync', 'trigger: app foregrounded');
-        // The sync runs cleanup inside the lock before it pulls, so a
-        // cleanup that came due while the app was in the background is
-        // handled here without a second pass.
+        // sync() runs cleanup before pulling, so a cleanup that came due
+        // while backgrounded is handled without a second pass.
         syncNowRef.current();
       }
     });
@@ -191,14 +149,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [notify, notifySettings]);
 
-  /**
-   * One sweep on app start: pull everything the server has.
-   *
-   * The local database is the app's state — the server is the durable replica
-   * of it. A sweep makes sure the two agree, which is what fills in the list
-   * of days after a reinstall or a wipe. Every other trigger only touches
-   * today, because today is the only day that can still change.
-   */
+  // App start: one full sweep so the local cache matches the server's
+  // replica — fills in days after a reinstall or wipe.
   useEffect(() => {
     debug('sync', 'trigger: app start');
     void runSync('all').then((result) => {
@@ -251,8 +203,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Gives access to the sync controls.
- *
  * Outside a SyncProvider this returns no-ops, so a screen can call it
  * without caring whether the provider is mounted.
  */

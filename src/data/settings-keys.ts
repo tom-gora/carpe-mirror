@@ -1,10 +1,6 @@
-/**
- * The keys used in the local `settings` table.
- *
- * They live in their own module so that the database module, which writes
- * some of them at creation time, and the settings module, which reads and
- * writes the rest, can share them without importing each other.
- */
+// The local `settings` table keys. Lives in its own module so the DB
+// init and the settings module can share them without importing each
+// other.
 
 /** The theme preference. */
 export const THEME_KEY = 'theme';
@@ -21,12 +17,7 @@ export const CLEANUP_LAST_RUN_KEY = 'cleanup.lastRunDate';
 /** The timezone the last cleanup run was recorded in. */
 export const CLEANUP_LAST_ZONE_KEY = 'cleanup.lastRunZone';
 
-/**
- * The notes revision this device has seen.
- *
- * The server bumps it whenever something structural happens to the notes —
- * an insert, a deletion, or the cleanup. When the server's revision is
- * higher than this one, the day list may be out of date and everything has
- * to be pulled.
- */
 export const NOTES_REVISION_KEY = 'notes.revision';
+
+/** The server URL this client talks to, overriding the baked-in default. */
+export const SERVER_URL_KEY = 'server.url';

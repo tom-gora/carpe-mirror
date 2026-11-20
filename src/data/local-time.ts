@@ -1,10 +1,5 @@
-/**
- * The device's local calendar.
- *
- * "Today" and "the current timezone" belong to the device, not to the
- * server. The server slices by numeric bounds the client gives it; the
- * client decides what those bounds mean.
- */
+// "Today" and the current timezone belong to the device, not the
+// server — the server slices by numeric bounds the client gives it.
 
 /** The local date of a moment, as YYYY-MM-DD. */
 export function localDate(now: Date): string {

@@ -6,21 +6,12 @@ export type Note = {
   id: string;
   ts: number;
   body: string;
-  /** 1 once the server has this row, alive or deleted. */
   synced: number;
-  /** 1 when the note has been deleted. Deleted notes are never displayed. */
   deleted: number;
-  /** When this device marked the note for cleanup, if it did. */
   markedForCleanupAt: number | null;
 };
 
-/**
- * The bounds of one local calendar day.
- *
- * Computed on the device from the current timezone — the database stores
- * plain epoch milliseconds and knows nothing about days, so travel somewhere
- * and "today" moves with you.
- */
+/** Bounds of the device-local day. Plain epoch ms, no timezone maths in the DB. */
 export function localDayBounds(now: Date = new Date()): { from: number; to: number } {
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
@@ -45,24 +36,17 @@ export async function listNotesForDay(
   );
 }
 
-/** One calendar day that has notes in it. */
 export type NoteDay = {
-  /** The local date, as 'YYYY-MM-DD'. */
+  /** 'YYYY-MM-DD' */
   key: string;
-  /** Epoch ms of the day's local midnight. */
+  /** Local midnight of the day. */
   from: number;
-  /** Epoch ms of the next day's local midnight. */
+  /** Local midnight of the next day. */
   to: number;
-  /** How many notes the day has. */
   count: number;
 };
 
-/**
- * Every local day that has at least one note, newest day first.
- *
- * The days are found in JavaScript rather than in SQL because a "day" is a
- * timezone-aware thing and SQLite has no timezone-aware date grouping.
- */
+/** Every local day with at least one note, newest first. Days are computed in JS because SQLite has no timezone-aware date grouping. */
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ ts: number }>(
@@ -93,18 +77,8 @@ export async function listDaysWithNotes(): Promise<NoteDay[]> {
   return [...days.values()].sort((a, b) => b.from - a.from);
 }
 
-/**
- * The first and last of a list of days.
- *
- * The days come newest first, so the first is the newest and the last is the
- * oldest. Null when there are none.
- *
- * Used to tell whether the days changed across a pull.
- */
 export type DaySpan = {
-  /** The newest day, as 'YYYY-MM-DD'. */
   newest: string;
-  /** The oldest day, as 'YYYY-MM-DD'. */
   oldest: string;
 };
 
@@ -114,7 +88,6 @@ export function daySpanOf(days: NoteDay[]): DaySpan | null {
   return { newest: days[0].key, oldest: days[days.length - 1].key };
 }
 
-/** The local date of a moment, as 'YYYY-MM-DD'. */
 export function dayKey(date: Date): string {
   const yyyy = String(date.getFullYear()).padStart(4, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -122,13 +95,6 @@ export function dayKey(date: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-/**
- * Writes a new note.
- *
- * The id is a client-generated UUID so that pushing the same note twice can
- * never create two notes. The timestamp is taken at the moment of writing,
- * because that is the moment the note is about.
- */
 export async function addNote(body: string): Promise<Note> {
   const db = await getDb();
   const note: Note = {
@@ -173,12 +139,6 @@ export async function upsertNotes(notes: Note[]): Promise<void> {
   }
 }
 
-/**
- * Marks notes as deleted.
- *
- * The body is kept: the other clients need to be told the note is gone, and
- * a deletion travels better as a flag on a row than as an absence.
- */
 export async function markDeleted(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDb();
@@ -191,13 +151,7 @@ export async function markDeleted(ids: string[]): Promise<void> {
   }
 }
 
-/**
- * Local rows the server has not accepted yet.
- *
- * Both kinds are included: a note that is alive and waiting to be pushed, and
- * a note that has been deleted and whose deletion is waiting to be pushed.
- * The caller tells them apart by the `deleted` flag.
- */
+/** Local rows the server has not accepted yet. The `deleted` flag tells live from tombstoned. */
 export async function listUnsyncedNotes(): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(

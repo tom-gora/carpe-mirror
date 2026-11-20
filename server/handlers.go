@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -20,28 +22,20 @@ type server struct {
 	hub   *hub
 	op    operationLock
 
-	// lastSettingsWrite is when the shared settings were last written.
-	// A sweep that falls inside the grace window after a write waits, so it
+	// A sweep inside the grace window after a settings write waits, so it
 	// uses the new interval rather than the one it is replacing.
 	lastSettingsWrite atomic.Int64
 
-	// sweepHoldUntil is when a sweep is allowed to run again.
-	//
-	// The seeding script uses this to keep the server from sweeping the
-	// history it is writing, moment by moment. It is deliberately separate
-	// from the cleanup settings: the seed must not have to switch the
-	// cleanup off and on again, because doing that would change the very
-	// setting the user is testing.
+	// Sweep hold for the seeding script: pauses the sweep without touching
+	// the cleanup settings (the seed must not change the very interval the
+	// user is testing).
 	sweepHoldUntil atomic.Int64
 }
 
-// noteSettingsWrite records that the shared settings were just written.
 func (s *server) noteSettingsWrite(now time.Time) {
 	s.lastSettingsWrite.Store(now.UnixMilli())
 }
 
-// settingsJustWritten tells whether the settings were written recently
-// enough that a sweep should wait for them.
 func (s *server) settingsJustWritten(now time.Time) bool {
 	last := s.lastSettingsWrite.Load()
 	if last == 0 {
@@ -50,21 +44,16 @@ func (s *server) settingsJustWritten(now time.Time) bool {
 	return now.Sub(time.UnixMilli(last)) < cleanupSettingsGrace
 }
 
-// holdSweeps stops the server from sweeping for a while.
-//
-// It is used by the seeding script, which writes a long history through the
-// API. A sweep landing in the middle of that would delete the notes as they
-// go in.
+// Used by the seed script: a sweep in the middle of seeding would delete the
+// notes as they go in.
 func (s *server) holdSweeps(now time.Time, forHowLong time.Duration) {
 	s.sweepHoldUntil.Store(now.Add(forHowLong).UnixMilli())
 }
 
-// releaseSweeps lets the server sweep again straight away.
 func (s *server) releaseSweeps() {
 	s.sweepHoldUntil.Store(0)
 }
 
-// sweepsAreHeld tells whether a sweep should wait.
 func (s *server) sweepsAreHeld(now time.Time) bool {
 	until := s.sweepHoldUntil.Load()
 	if until == 0 {
@@ -73,7 +62,6 @@ func (s *server) sweepsAreHeld(now time.Time) bool {
 	return now.UnixMilli() < until
 }
 
-// writeJSON writes v as a JSON response with the given status code.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -82,7 +70,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
-// writeError writes a JSON error response.
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
@@ -101,11 +88,8 @@ func mustJSON(v any) []byte {
 	return b
 }
 
-// parseWriteID pulls the optional write id out of a request body.
-//
-// The id is how a client recognises a broadcast as its own, so it needs no
-// particular format — it is opaque to the server. A client that sends none
-// still works; it just cannot tell its own event from another's.
+// The write id is opaque to the server; it is only carried so the writer
+// can recognise its own broadcast.
 func parseWriteID(body []byte) string {
 	var envelope struct {
 		WriteID string `json:"writeId"`
@@ -116,7 +100,6 @@ func parseWriteID(body []byte) string {
 	return envelope.WriteID
 }
 
-// handleHealth is a trivial liveness check.
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -133,18 +116,10 @@ func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settings)
 }
 
-// handlePutSettings saves the shared cleanup configuration.
-//
-// The body is {"cleanupEnabled": true, "cleanupIntervalDays": 30} plus an
-// optional "writeId" that identifies this write.
-//
-// It stores the settings and pushes them to the other clients. It
-// deliberately does not run a cleanup and does not schedule one: the cleanup
-// is driven by the date, and a settings write must never cause a sweep.
-//
-// The push carries the new values, so a client applies them without fetching
-// anything. The writeId is echoed back in the push, so the client that made
-// the write recognises the event as its own and does not react to it.
+// PUT /settings: stores the shared cleanup configuration and pushes the new
+// values to the other clients. Deliberately does NOT run a cleanup — the
+// cleanup is driven by the date, and a settings write must never cause a
+// sweep.
 func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
@@ -158,8 +133,6 @@ func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The write id is optional, so an older client that does not send one
-	// still works — it just cannot tell its own event apart from another's.
 	writeID := parseWriteID(body)
 
 	s.op.Lock()
@@ -171,8 +144,6 @@ func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The settings were written; the next sweep will use the new interval.
-	// A sweep that is due right now would otherwise race the write.
 	s.noteSettingsWrite(time.Now())
 
 	s.hub.broadcast(Event{
@@ -183,17 +154,9 @@ func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settings)
 }
 
-// handleListNotes returns the notes in the requested range.
-//
-// Query parameters:
-//
-//	from  epoch ms, inclusive
-//	to    epoch ms, exclusive
-//
-// The response carries both the live notes and the deleted ones. The client
-// needs the deleted ones to apply the deletion locally — otherwise a stale
-// client would keep showing a note the server has already removed, and would
-// push it back.
+// GET /notes?from=<ms>&to=<ms>: returns the live and deleted notes in the
+// window plus the current revision. Deleted notes travel too: without
+// them a stale client would keep showing a note the server has removed.
 func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	from, err := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
 	if err != nil {
@@ -251,41 +214,19 @@ func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// noteList is what GET /notes returns.
 type noteList struct {
-	// Notes that are alive.
-	Notes []Note `json:"notes"`
-	// Notes that have been deleted. The client marks its own copies of these
-	// deleted so they are never displayed, and never pushed back.
-	Deleted []Note `json:"deleted"`
-	// The notes revision.
-	//
-	// It counts the structural changes to the notes: an insert, a deletion,
-	// and the cleanup. The client caches the revision it has seen and pulls
-	// everything when the server's is higher, because a structural change is
-	// the only thing that can add or remove a day from its history.
-	Revision int64 `json:"revision"`
+	Notes    []Note `json:"notes"`
+	Deleted  []Note `json:"deleted"`
+	Revision int64  `json:"revision"`
 }
 
-// noteWrite is the body of POST /notes.
-//
-// It is the note itself plus an optional write id. The id identifies this
-// write to the client that made it, so it can recognise the broadcast as its
-// own and not react to it.
 type noteWrite struct {
 	Note
 	WriteID string `json:"writeId,omitempty"`
 }
 
-// handlePutNote stores a note.
-//
-// The body is {"id": "...", "ts": 1234567890, "body": "..."} plus an optional
-// "writeId".
-// The id is assigned by the client, so this is idempotent.
-//
-// A note that has been deleted cannot be written again — the deletion wins.
-// The response is 409 in that case, so the client learns that its copy is
-// gone rather than believing the write succeeded.
+// POST /notes: stores the note (idempotent by id), bumps the revision, and
+// broadcasts. A deleted note refuses the write with 409 — the deletion wins.
 func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	var write noteWrite
 	if err := json.NewDecoder(r.Body).Decode(&write); err != nil {
@@ -317,8 +258,6 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 		logDebug("note %s already existed — ignored", stored.ID)
 	}
 
-	// A new note is a structural change: it may have landed on a day the
-	// other clients have never seen.
 	s.op.Lock()
 	revision, err := s.store.BumpRevision()
 	s.op.Unlock()
@@ -330,26 +269,20 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 
 	logDebug("notes revision %d", revision)
 
-	// Tell any other clients that something changed.
 	s.hub.broadcast(Event{Type: EventDataChanged, WriteID: write.WriteID})
 
-	// The revision goes back with the write, so the client that made it can
+	// The revision goes back with the write so the client that made it can
 	// record it and not pull everything because of its own write.
 	writeJSON(w, http.StatusOK, noteWriteResponse{Note: stored, Revision: revision})
 }
 
-// noteWriteResponse is what POST /notes returns.
 type noteWriteResponse struct {
 	Note
-	// The notes revision after this write.
 	Revision int64 `json:"revision"`
 }
 
-// handleDeleteNote marks a note as deleted.
-//
-// The row stays, with its body, so the deletion is a fact the server can
-// report rather than a disappearance. Other clients learn about it on their
-// next pull.
+// DELETE /notes/{id}: marks the note deleted; the row stays with its body
+// so the deletion is a fact the server can report.
 func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
@@ -372,7 +305,6 @@ func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 
 	logDebug("marked note %s deleted", id)
 
-	// A deletion is a structural change: it may have emptied a day.
 	s.op.Lock()
 	revision, err := s.store.BumpRevision()
 	s.op.Unlock()
@@ -412,7 +344,6 @@ func (s *server) handleHoldSweeps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A hold that is not asked for means "release the hold now".
 	if hold.Seconds <= 0 {
 		s.releaseSweeps()
 		writeJSON(w, http.StatusOK, map[string]any{"held": false})
@@ -428,15 +359,9 @@ func (s *server) handleHoldSweeps(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleEvents upgrades the connection and keeps it open, pushing an event
-// whenever the notes change.
-//
-// The client is expected to disconnect when it goes away; the read loop below
-// handles that and cleans up.
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// The server is a personal dev tool reachable from a phone on the
-		// local network, so cross-origin connections are expected.
+		// Personal LAN tool; cross-origin connections are expected.
 		InsecureSkipVerify: true,
 	})
 	if err != nil {
@@ -464,14 +389,65 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	logDebug("websocket client disconnected")
 }
 
-// count returns the number of connected clients.
 func (h *hub) count() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.clients)
 }
 
-// routes returns the server's HTTP routes.
+// handleVerifyConnection probes a candidate server URL so the app can check
+// it before switching over.
+//
+// The probe hits the candidate's /health, so a URL that answers HTTP but is
+// not a carpe server is rejected.
+func (s *server) handleVerifyConnection(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "body must be a verification object")
+		return
+	}
+
+	var request struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(body, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	target, err := url.Parse(request.URL)
+	if err != nil || (target.Scheme != "http" && target.Scheme != "https") {
+		writeError(w, http.StatusBadRequest, "url must start with http:// or https://")
+		return
+	}
+	if target.Host == "" {
+		writeError(w, http.StatusBadRequest, "url must include a host")
+		return
+	}
+
+	health := *target
+	health.Path = "/health"
+	health.RawQuery = ""
+
+	client := &http.Client{Timeout: verifyTimeout}
+	resp, err := client.Get(health.String())
+	if err != nil {
+		log.Printf("verify: %s: %v", health.String(), err)
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("could not reach %s: %v", request.URL, err))
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s answered %d", request.URL, resp.StatusCode))
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+const verifyTimeout = 5 * time.Second
+
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
@@ -482,11 +458,10 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /notes", s.handlePutNote)
 	mux.HandleFunc("DELETE /notes/{id}", s.handleDeleteNote)
 	mux.HandleFunc("GET /events", s.handleEvents)
+	mux.HandleFunc("POST /verify-connection", s.handleVerifyConnection)
 	return s.logRequests(mux)
 }
 
-// logRequests logs one line per request. This is a personal dev tool; a short
-// log of what came in is the whole debugging story.
 func (s *server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -495,6 +470,4 @@ func (s *server) logRequests(next http.Handler) http.Handler {
 	})
 }
 
-// shutdownTimeout is how long the server waits for in-flight requests when
-// shutting down.
 const shutdownTimeout = 5 * time.Second

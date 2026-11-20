@@ -1,14 +1,5 @@
-/**
- * The day selector for the Read screen.
- *
- * A vertical wheel of the days that have notes, newest at the top. The
- * selected day sits in the middle band, with the days around it curving away
- * above and below — a scroller through time rather than a calendar you can
- * jump around in.
- *
- * Only days that actually have notes are in the wheel, so there is no way to
- * select an empty day.
- */
+// Vertical wheel of the days that have notes, newest at the top. Only
+// days with notes appear, so an empty day is never selectable.
 
 import { Spacing } from "@/constants/theme";
 import {
@@ -53,9 +44,6 @@ export function DayScroller({
 }: DayScrollerProps) {
   const theme = useTheme();
 
-  // The wheel's items are keyed by the day keys, so the array only changes
-  // when the days themselves change. A new array with the same days would
-  // make the wheel re-measure mid-scroll.
   const dayKeys = days.map((day) => day.key).join("|");
   const items = useMemo<WheelItem<string>[]>(
     () =>

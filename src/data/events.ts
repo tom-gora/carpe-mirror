@@ -2,14 +2,9 @@ import { debug } from '@/data/debug';
 import { eventsUrl } from '@/data/remote';
 import type { CleanupSettings } from '@/data/settings';
 
-/**
- * The reconnect delays, in milliseconds.
- *
- * The first few are quick because the common case is the server restarting
- * during development. After that we settle into a slow idle retry: the
- * WebSocket is only a push channel, not the sync mechanism itself, so a long
- * offline spell is not a correctness problem.
- */
+// Quick retries at first (server restart during development); settles into
+// a slow idle retry. The socket is only a push channel — a long offline
+// spell is not a correctness problem.
 const RECONNECT_DELAYS = [
   1_000,
   2_000,
@@ -31,12 +26,6 @@ const EVENT_SETTINGS_CHANGED = 'settings_changed';
 
 type EventHandler = () => void;
 
-/**
- * Called when the server says the notes changed.
- *
- * The write id identifies the write that caused the event, so a client can
- * tell its own write from another client's.
- */
 type PokeHandler = (writeId: string) => void;
 
 /** Called when the shared settings change on the server. */
@@ -49,26 +38,6 @@ export type EventsClient = {
   stop: () => void;
 };
 
-/**
- * Opens the server's event stream.
- *
- * `onConnected` fires when the socket opens — including after a reconnect,
- * which is the moment to catch up on anything missed while disconnected.
- *
- * `onPoke` fires when the server says the notes changed.
- *
- * `onSettingsChanged` fires when the server says the shared settings changed.
- * The new values come with the event, so the client applies them without
- * fetching anything — and without running a note sync, which would drag the
- * cleanup along with it.
- *
- * Two quirks of React Native's built-in WebSocket are handled here:
- *
- *  - RN 0.88 can deliver an `onmessage` that arrives after `close()` was
- *    called. A `closed` flag makes us ignore those.
- *  - There is no connect timeout on iOS, so a blackholed host can leave the
- *    socket in CONNECTING forever. The watchdog closes it and retries.
- */
 export function createEventsClient(
   onConnected: EventHandler,
   onPoke: PokeHandler,
@@ -106,83 +75,79 @@ export function createEventsClient(
   const connect = () => {
     if (stopped) return;
 
-    const url = eventsUrl();
-    if (!url) {
-      debug('ws', 'no server url, not connecting');
-      return;
-    }
-
-    closed = false;
-
-    try {
-      socket = new WebSocket(url);
-    } catch (error) {
-      debug('ws', 'could not open socket', { error: String(error) });
-      scheduleReconnect();
-      return;
-    }
-
-    connectTimer = setTimeout(() => {
-      if (socket && socket.readyState !== 1) {
-        debug('ws', 'connect timed out', {
-          readyState: socket.readyState,
-        });
-        socket.close();
+    void (async () => {
+      const url = await eventsUrl();
+      if (!url) {
+        debug('ws', 'no server url, not connecting');
+        return;
       }
-    }, CONNECT_TIMEOUT_MS);
+      if (stopped) return;
 
-    socket.onopen = () => {
-      clearTimers();
-      attempt = 0;
-      debug('ws', 'connected');
-      // A fresh connection — including a reconnect — is the moment to catch
-      // up on anything that changed while we were not listening.
-      onConnected();
-    };
-
-    socket.onmessage = (event) => {
-      if (closed) return;
+      closed = false;
 
       try {
-        const payload = JSON.parse(String(event.data)) as {
-          type?: string;
-          settings?: CleanupSettings;
-          writeId?: string;
-        };
-
-        // The settings event carries the new values, so it is handled on its
-        // own. It must not fall through to the notes path: a note sync runs
-        // the cleanup, and touching the settings slider must never do that.
-        if (payload.type === EVENT_SETTINGS_CHANGED && payload.settings) {
-          debug('ws', 'settings changed', payload.settings);
-          onSettingsChanged(payload.settings, payload.writeId ?? '');
-          return;
-        }
-
-        if (payload.type === EVENT_DATA_CHANGED) {
-          debug('ws', 'data changed', { writeId: payload.writeId });
-          onPoke(payload.writeId ?? '');
-        }
+        socket = new WebSocket(url);
       } catch (error) {
-        debug('ws', 'bad message', { error: String(error) });
-      }
-    };
-
-    socket.onerror = () => {
-      // The error event carries nothing useful across platforms. The close
-      // event that follows is what we actually act on.
-      debug('ws', 'error');
-    };
-
-    socket.onclose = () => {
-      clearTimers();
-      closed = true;
-      socket = null;
-      if (!stopped) {
-        debug('ws', 'closed, will reconnect');
+        debug('ws', 'could not open socket', { error: String(error) });
         scheduleReconnect();
+        return;
       }
-    };
+
+      connectTimer = setTimeout(() => {
+        if (socket && socket.readyState !== 1) {
+          debug('ws', 'connect timed out', {
+            readyState: socket.readyState,
+          });
+          socket.close();
+        }
+      }, CONNECT_TIMEOUT_MS);
+
+      socket.onopen = () => {
+        clearTimers();
+        attempt = 0;
+        debug('ws', 'connected');
+        onConnected();
+      };
+
+      socket.onmessage = (event) => {
+        if (closed) return;
+
+        try {
+          const payload = JSON.parse(String(event.data)) as {
+            type?: string;
+            settings?: CleanupSettings;
+            writeId?: string;
+          };
+
+          if (payload.type === EVENT_SETTINGS_CHANGED && payload.settings) {
+            debug('ws', 'settings changed', payload.settings);
+            onSettingsChanged(payload.settings, payload.writeId ?? '');
+            return;
+          }
+
+          if (payload.type === EVENT_DATA_CHANGED) {
+            debug('ws', 'data changed', { writeId: payload.writeId });
+            onPoke(payload.writeId ?? '');
+          }
+        } catch (error) {
+          debug('ws', 'bad message', { error: String(error) });
+        }
+      };
+
+      socket.onerror = () => {
+        debug('ws', 'error');
+      };
+
+      socket.onclose = () => {
+        clearTimers();
+        closed = true;
+        socket = null;
+        if (!stopped) {
+          debug('ws', 'closed, will reconnect');
+          scheduleReconnect();
+        }
+      };
+    })();
   };
 
   return {

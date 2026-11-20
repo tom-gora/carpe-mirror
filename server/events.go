@@ -8,12 +8,9 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Event is the message the server pushes to connected clients.
-//
-// The type says what changed, and the payload says what it changed to. A
-// client that receives a settings event can apply it without fetching
-// anything, which is what makes the push reliable: the message carries the
-// data rather than pointing at it.
+// Event is the message the server pushes. The payload carries the data
+// rather than pointing at it — a client can apply a settings event
+// without fetching.
 type Event struct {
 	Type string `json:"type"`
 
@@ -43,8 +40,6 @@ const EventDataChanged = "data_changed"
 // slider could delete notes.
 const EventSettingsChanged = "settings_changed"
 
-// hub keeps the set of connected WebSocket clients and broadcasts events to
-// all of them.
 type hub struct {
 	mu      sync.Mutex
 	clients map[*websocket.Conn]context.CancelFunc
@@ -100,14 +95,11 @@ func (h *hub) remove(conn *websocket.Conn) {
 	}
 }
 
-// broadcast sends the event to every connected client.
+// broadcast sends the event to every connected client. The hub owns the
+// context so a broadcast is not tied to any request's lifetime.
 //
-// The context is the hub's own, so a broadcast is not tied to the lifetime of
-// whichever request happened to trigger it.
-//
-// A client that cannot be written to is dropped — it is almost certainly
-// gone, and there is nothing useful to do about it here. The client's own
-// reconnect logic will bring it back.
+// A client that cannot be written to is dropped — its own reconnect
+// logic will bring it back.
 func (h *hub) broadcast(event Event) {
 	h.mu.Lock()
 	conns := make([]*websocket.Conn, 0, len(h.clients))

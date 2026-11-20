@@ -1,18 +1,8 @@
 import { debug } from '@/data/debug';
 import { noteSettingsWrite } from '@/data/own-poke';
-import type { CleanupSettings } from '@/data/settings';
+import { getServerUrl, type CleanupSettings } from '@/data/settings';
 import { newWriteId } from '@/data/write-id';
 
-/**
- * The server's wire format for a note.
- *
- * Note the absence of `synced` — that is a purely local concern. The server
- * knows a note exists; it has no idea whether this particular client has
- * heard about it yet.
- *
- * `deleted` is the one the server knows and the client does not: a note that
- * has been deleted still has a row, and the flag is how the deletion travels.
- */
 export type RemoteNote = {
   id: string;
   ts: number;
@@ -24,18 +14,12 @@ export type RemoteNote = {
 export type RemoteNoteList = {
   notes: RemoteNote[];
   deleted: RemoteNote[];
-  /**
-   * The notes revision.
-   *
-   * It counts the server's structural changes: an insert, a deletion, and the
-   * cleanup. When it is higher than the revision this device has seen, the
-   * day list may be out of date.
-   */
+  /** Server's structural-change counter. */
   revision?: number;
 };
 
-/** The base URL of the carpe server, e.g. "http://10.0.2.2:8080". */
-export function apiUrl(): string {
+/** The baked-in server URL, e.g. "http://10.0.2.2:8080". */
+export function defaultApiUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
     debug('remote', 'EXPO_PUBLIC_API_URL is not set');
@@ -44,14 +28,34 @@ export function apiUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+let resolvedUrl: string | null = null;
+
+/**
+ * The server this client talks to: the local override if there is one,
+ * otherwise the URL baked in at build time.
+ *
+ * Cached, because it is read on every request. The cache is dropped when
+ * the override changes.
+ */
+export async function apiUrl(): Promise<string> {
+  if (resolvedUrl !== null) return resolvedUrl;
+  resolvedUrl = (await getServerUrl()) ?? defaultApiUrl();
+  return resolvedUrl;
+}
+
+/** Drops the cached server URL, so the next request re-reads the override. */
+export function forgetApiUrl(): void {
+  resolvedUrl = null;
+}
+
 /** The WebSocket URL for the server's event stream. */
-export function eventsUrl(): string {
-  return apiUrl().replace(/^http/, 'ws') + '/events';
+export async function eventsUrl(): Promise<string> {
+  return (await apiUrl()).replace(/^http/, 'ws') + '/events';
 }
 
 /** Fetches the shared cleanup configuration. */
 export async function fetchSettings(): Promise<CleanupSettings | null> {
-  const base = apiUrl();
+  const base = await apiUrl();
   if (!base) return null;
 
   try {
@@ -64,17 +68,10 @@ export async function fetchSettings(): Promise<CleanupSettings | null> {
   }
 }
 
-/**
- * Updates the shared cleanup configuration.
- *
- * The write carries an id, and the server echoes it in the broadcast it
- * pushes. That is how this client recognises the broadcast as its own and
- * does not react to it — reacting would sync, and a sync runs the cleanup.
- */
 export async function putSettings(
   settings: CleanupSettings,
 ): Promise<CleanupSettings | null> {
-  const base = apiUrl();
+  const base = await apiUrl();
   if (!base) return null;
 
   const writeId = newWriteId();
@@ -94,21 +91,8 @@ export async function putSettings(
   }
 }
 
-/**
- * Fetches the notes in a time range.
- *
- * `from` is inclusive, `to` is exclusive — both epoch milliseconds. The
- * caller decides what "a range" means; the server does no timezone maths.
- *
- * The deleted notes come back too. The client needs them to apply the
- * deletion locally — without them a stale client would keep showing a note
- * the server has already removed, and would push it back.
- *
- * Returns an empty list on any failure. Sync must never be able to break the
- * app, so a failed fetch is indistinguishable from "nothing to add".
- */
 export async function fetchNotes(from: number, to: number): Promise<RemoteNoteList> {
-  const base = apiUrl();
+  const base = await apiUrl();
   if (!base) return { notes: [], deleted: [] };
 
   const url = `${base}/notes?from=${from}&to=${to}`;
@@ -140,24 +124,6 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
   }
 }
 
-/**
- * Pushes one note to the server.
- *
- * The server is idempotent by id, so pushing a note it already has is
- * harmless — it ignores the duplicate. That means this never needs to know
- * whether the server already has the note.
- *
- * The write id identifies this write to the client that made it, so it can
- * recognise the server's broadcast as its own.
- *
- * The response carries the notes revision, so the client that made the write
- * can record it. Without that, the client's own write would look like a
- * change it had missed and it would pull its whole history for nothing.
- *
- * Returns whether the server accepted it. `deleted` is true when the server
- * refused because the note has been deleted there — the deletion wins, and
- * the caller should mark its own copy deleted rather than keep showing it.
- */
 export async function postNote(
   note: RemoteNote,
   writeId: string,
@@ -166,7 +132,7 @@ export async function postNote(
   deleted: boolean;
   revision: number;
 }> {
-  const base = apiUrl();
+  const base = await apiUrl();
   if (!base) return { accepted: false, deleted: false, revision: 0 };
 
   try {
@@ -217,18 +183,8 @@ export async function postNote(
   }
 }
 
-/**
- * Tells the server that a note has been deleted.
- *
- * The server keeps the row and marks it, so the deletion travels to the
- * other clients on their next pull.
- *
- * A 404 means the server does not have the note at all, which for our
- * purposes is the same thing as the deletion being accepted — the note is
- * gone either way.
- */
 export async function deleteNote(id: string): Promise<boolean> {
-  const base = apiUrl();
+  const base = await apiUrl();
   if (!base) return false;
 
   try {
@@ -252,5 +208,27 @@ export async function deleteNote(id: string): Promise<boolean> {
       error: String(error),
     });
     return false;
+  }
+}
+
+/**
+ * Asks the current server whether a candidate URL answers.
+ *
+ * Throws with the server's message when the candidate is unusable.
+ */
+export async function verifyConnection(candidate: string): Promise<void> {
+  const base = await apiUrl();
+  if (!base) throw new Error('no server URL is configured');
+
+  const response = await fetch(`${base}/verify-connection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: candidate }),
+  });
+
+  const payload = (await response.json()) as { error?: string };
+
+  if (!response.ok) {
+    throw new Error(payload.error ?? `the server refused the URL (${response.status})`);
   }
 }

@@ -6,6 +6,7 @@ import {
   CLEANUP_LAST_RUN_KEY,
   CLEANUP_LAST_ZONE_KEY,
   NOTES_REVISION_KEY,
+  SERVER_URL_KEY,
   THEME_KEY,
 } from '@/data/settings-keys';
 
@@ -52,7 +53,6 @@ export async function setThemePreference(preference: ThemePreference): Promise<v
   await setSetting(THEME_KEY, preference);
 }
 
-/** Reads the last shared cleanup configuration received from the server. */
 export async function getCleanupSettings(): Promise<CleanupSettings> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ key: string; value: string }>(
@@ -74,7 +74,6 @@ export async function getCleanupSettings(): Promise<CleanupSettings> {
   };
 }
 
-/** Caches the shared cleanup configuration received from the server. */
 export async function setCleanupSettings(settings: CleanupSettings): Promise<void> {
   await Promise.all([
     setSetting(CLEANUP_ENABLED_KEY, String(settings.cleanupEnabled)),
@@ -85,7 +84,6 @@ export async function setCleanupSettings(settings: CleanupSettings): Promise<voi
   ]);
 }
 
-/** The local date on which this device last ran cleanup, as YYYY-MM-DD. */
 export async function getCleanupLastRunDate(): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
@@ -99,7 +97,6 @@ export async function setCleanupLastRunDate(date: string): Promise<void> {
   await setSetting(CLEANUP_LAST_RUN_KEY, date);
 }
 
-/** The timezone the last cleanup run was recorded in. */
 export async function getCleanupLastRunZone(): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
@@ -113,12 +110,6 @@ export async function setCleanupLastRunZone(zone: string): Promise<void> {
   await setSetting(CLEANUP_LAST_ZONE_KEY, zone);
 }
 
-/**
- * The notes revision this device has seen.
- *
- * Zero when it has never seen one, which reads as "the server has done
- * something since you last looked" — the right answer for a fresh device.
- */
 export async function getNotesRevision(): Promise<number> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
@@ -129,9 +120,22 @@ export async function getNotesRevision(): Promise<number> {
   return Number.isFinite(value) ? value : 0;
 }
 
-/** Records the notes revision this device has seen. */
 export async function setNotesRevision(revision: number): Promise<void> {
   await setSetting(NOTES_REVISION_KEY, String(revision));
+}
+
+/** The server URL this client uses, or null to use the baked-in default. */
+export async function getServerUrl(): Promise<string | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    SERVER_URL_KEY,
+  );
+  return row?.value ?? null;
+}
+
+export async function setServerUrl(url: string): Promise<void> {
+  await setSetting(SERVER_URL_KEY, url);
 }
 
 async function setSetting(key: string, value: string): Promise<void> {

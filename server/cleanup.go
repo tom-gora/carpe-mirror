@@ -18,11 +18,8 @@ const (
 	settingNotesRevision = "notes.revision"
 )
 
-// revisionResetCeiling is where the notes revision starts over.
-//
-// It is far above anything real. The point is to keep the number tidy
-// rather than to prevent an overflow, which an int64 would take longer than
-// the life of the universe to reach.
+// Keeps the number tidy; an int64 counter would not overflow in any
+// realistic lifetime, but the number is nicer at this scale.
 const revisionResetCeiling = 1_000_000
 
 const (
@@ -119,9 +116,6 @@ func localMidnight(now time.Time, daysAgo int) int64 {
 }
 
 // runCleanup performs one daily cleanup pass.
-//
-// The sweep always uses the interval stored at the moment it runs, and that
-// interval is named in the log line, so a deletion is never a mystery.
 func runCleanup(store *Store, now time.Time) bool {
 	settings, err := store.CleanupSettings()
 	if err != nil {
@@ -143,12 +137,7 @@ func runCleanup(store *Store, now time.Time) bool {
 		return false
 	}
 
-	// The recorded day only means something in the zone it was recorded in.
-	// If the machine moved to another zone, its idea of "today" changed and
-	// the old record cannot be compared.
-	//
-	// Under --debug the recorded day is ignored entirely, so a run is never
-	// blocked by residue from clock juggling during manual testing.
+	// Zone mismatch: the old record is not comparable to today.
 	if !debugEnabled && lastRun == today && lastZone == zone {
 		logDebug("cleanup: not due (last run %s in %s)", lastRun, lastZone)
 		return false
@@ -181,18 +170,13 @@ func runCleanup(store *Store, now time.Time) bool {
 		return false
 	}
 
-	// The interval is named, so it is always clear which setting caused the
-	// sweep. An interval of zero means cleanup was off and only the removal
-	// of the previous day's batch happened.
 	log.Printf(
 		"cleanup: marked %d note(s), removed %d note(s) (interval %dd, enabled %t)",
 		marked, removed, settings.CleanupIntervalDays, settings.CleanupEnabled,
 	)
 
-	// The sweep removed days, so the other clients have to hear about it.
-	//
-	// This is ticked only when the sweep actually ran, not on every check.
-	// The check happens every five minutes; ticking there would make the
+	// Tick the revision only when the sweep actually changed something. The
+	// check runs every five minutes — ticking on every check would make the
 	// clients pull their whole history several times a day for nothing.
 	if marked > 0 || removed > 0 {
 		if _, err := store.BumpRevision(); err != nil {
@@ -203,18 +187,14 @@ func runCleanup(store *Store, now time.Time) bool {
 	return true
 }
 
-// cleanupCheckInterval is how often the server checks whether cleanup is due.
-//
-// The check is cheap — it reads two settings rows and compares them. A short
-// interval means the server notices a missed midnight, a suspended process, or
-// a changed timezone within minutes instead of at the next boot.
+// The check is cheap (two settings rows); a short interval catches a
+// missed midnight, a suspended process, or a changed timezone within
+// minutes rather than at the next boot.
 const cleanupCheckInterval = 5 * time.Minute
 
-// scheduleCleanup checks periodically for a due cleanup pass.
-//
-// A pass that is due shortly after the settings were written waits for the
-// grace window to pass, so it uses the new interval rather than the one it is
-// replacing.
+// scheduleCleanup checks periodically for a due cleanup pass. A pass that
+// is due shortly after the settings were written waits for the grace
+// window to pass, so it uses the new interval.
 func scheduleCleanup(srv *server, store *Store, lock *operationLock, stop <-chan struct{}) {
 	go func() {
 		ticker := time.NewTicker(cleanupCheckInterval)
@@ -245,7 +225,7 @@ func scheduleCleanup(srv *server, store *Store, lock *operationLock, stop <-chan
 	}()
 }
 
-// runStartupCleanup catches up after a server was closed over midnight.
+// runStartupCleanup catches up on a sweep that was due while the server was off.
 func runStartupCleanup(store *Store, now time.Time) {
 	if !runCleanup(store, now) {
 		return

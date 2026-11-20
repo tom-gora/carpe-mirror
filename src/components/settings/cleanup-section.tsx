@@ -29,24 +29,14 @@ const LABELS: Record<number, string> = {
   365: "365 days",
 };
 
-/**
- * How long the slider must rest before the choice is written.
- *
- * Dragging across the range would otherwise fire one write per position. A
- * second of stillness means the value has settled and the user has stopped
- * fidgeting.
- */
+/** Dragging across the range otherwise fires one write per position. */
 const COMMIT_DEBOUNCE_MS = 1_000;
 
 /**
- * How long to wait before checking whether the slider moved without JS
- * hearing about it.
- *
- * Compose's slider does not always deliver `onValueChange` to JS — the
- * visual thumb moves and the value never arrives. This is the window in
- * which that divergence is noticed and acted on. It is longer than the
- * commit debounce, so a normal drag is handled by the debounce and this is
- * only the fallback for the case where nothing arrived at all.
+ * Fallback for Compose's slider, which sometimes moves the thumb without
+ * firing `onValueChange` on JS. Longer than the commit debounce so a normal
+ * drag is handled by the debounce; this only catches the case where JS
+ * never heard anything.
  */
 const RECONCILE_AFTER_MS = 1_500;
 
@@ -61,43 +51,24 @@ export function CleanupSection() {
   /**
    * The interval the slider is showing.
    *
-   * While cleanup is off this is a draft: moving the slider changes what the
-   * user sees but writes nothing, so a range can be chosen before the thing
-   * that acts on it is switched on. While cleanup is on it is the stored
-   * value, and moving the slider commits it.
+   * While cleanup is off this is a draft — moving the slider changes what
+   * the user sees but writes nothing. While on it is the stored value.
    */
   const [draftStep, setDraftStep] = useState(2);
 
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /**
-   * The timer that reconciles the slider's position with what JS recorded.
-   *
-   * See `scheduleReconcile` for why this exists.
-   */
   const reconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /**
-   * The last raw value the native slider reported, regardless of what JS did
-   * with it.
+   * The last raw value the native slider reported.
    *
-   * Compose's `onValueChange` callback is supposed to fire on every slider
-   * change, but in this version of @expo/ui it sometimes does not — the
-   * visual thumb moves while JS receives nothing. Tracking the raw value
-   * here, even when the rest of `onSlide` decides to do nothing with it,
-   * gives us a source of truth for "what the user touched most recently".
-   * The fallback timer and the lift handler both reconcile against this.
+   * Compose's `onValueChange` sometimes doesn't fire even though the thumb
+   * moves. Tracking the raw value here, even when `onSlide` decides not to
+   * act, gives the fallback timer and the lift handler a source of truth.
    */
   const lastTouchedRef = useRef<number | null>(null);
 
-  /**
-   * Whether the user is in the middle of choosing a range.
-   *
-   * While cleanup is off the slider is a preview, and the value on it is the
-   * user's pending choice rather than the stored one. A change that arrives
-   * from another client must not move the slider out from under their finger,
-   * so the draft is left alone while it is being edited.
-   */
+  /** Set while the user is choosing a range, so a remote change can't snap the slider. */
   const draftingRef = useRef(false);
 
   useEffect(() => {
@@ -115,13 +86,7 @@ export function CleanupSection() {
     };
   }, []);
 
-  /**
-   * Applies a change to the shared settings.
-   *
-   * The stored value always follows the change. The slider only follows it
-   * when the user is not in the middle of choosing a range — otherwise the
-   * slider would jump under their finger.
-   */
+  /** The stored value always follows a remote change; the slider only follows it when the user is not drafting. */
   const applySettings = useCallback((next: CleanupSettings) => {
     setSettings(next);
 
@@ -136,7 +101,6 @@ export function CleanupSection() {
     if (index >= 0) setDraftStep(index);
   }, []);
 
-  // The shared settings changed on the server, so this screen must follow.
   useEffect(
     () =>
       onSettingsChanged((next) => {
@@ -145,7 +109,6 @@ export function CleanupSection() {
     [applySettings, onSettingsChanged],
   );
 
-  // A pending commit must not fire after the screen goes away.
   useEffect(() => {
     return () => {
       if (commitTimer.current) clearTimeout(commitTimer.current);
@@ -172,12 +135,7 @@ export function CleanupSection() {
     }
   }, []);
 
-  /**
-   * Writes the current draft after the user stops moving the slider.
-   *
-   * Only used while cleanup is on. While it is off the draft is not written at
-   * all — see `onToggle`.
-   */
+  /** Writes the current draft after the user stops moving the slider. Only used while cleanup is on. */
   const scheduleCommit = useCallback(
     (days: number) => {
       if (commitTimer.current) clearTimeout(commitTimer.current);
@@ -191,16 +149,14 @@ export function CleanupSection() {
 
   const onToggle = useCallback(
     (enabled: boolean) => {
-      // A pending commit is superseded by the toggle: the toggle writes the
-      // whole setting, draft included.
+      // The toggle supersedes a pending slider commit: it writes the whole
+      // setting, draft included.
       if (commitTimer.current) {
         clearTimeout(commitTimer.current);
         commitTimer.current = null;
       }
 
       if (!enabled) {
-        // Switching off writes only the switch. The chosen interval stays
-        // where the user left it, ready for next time.
         void save({ ...settings, cleanupEnabled: false });
         return;
       }
@@ -219,9 +175,7 @@ export function CleanupSection() {
    * Resets the fallback timer. If the slider's value diverges from what JS
    * recorded, adopt the touched value and commit.
    *
-   * This is the workaround for the case where Compose moves the thumb but
-   * does not fire `onValueChange` on the JS side. The next timer fire
-   * reconciles the divergence.
+   * Workaround for Compose moving the thumb without firing `onValueChange`.
    */
   const scheduleReconcile = useCallback(() => {
     clearTimeout(reconcileTimer.current as ReturnType<typeof setTimeout> | null);
@@ -243,24 +197,20 @@ export function CleanupSection() {
 
   const onSlide = useCallback(
     (raw: number) => {
-      // Record the raw value before anything else, so the reconcile path
-      // sees it even if the rest of this function decides not to act.
+      // Record the raw value first so the reconcile path sees it even if
+      // the rest of this function decides not to act.
       lastTouchedRef.current = raw;
 
-      // The native slider reports a float. Even with discrete steps it can
-      // arrive as 2.0000001, which would index past the array, so the value
-      // is rounded to the nearest position first.
+      // The native slider reports a float — even with discrete steps it can
+      // arrive as 2.0000001 and index past the array.
       const next = Math.round(raw);
       const days = CLEANUP_INTERVALS[next];
       if (!days) return;
       setDraftStep(next);
 
-      // The user is choosing. A change arriving from another client must not
-      // move the slider under their finger.
       draftingRef.current = true;
 
-      // While cleanup is off the slider is a preview. It writes nothing, so
-      // the range can be chosen without arming anything.
+      // Off = preview only; nothing is written until the toggle flips on.
       if (!settings.cleanupEnabled) return;
 
       scheduleCommit(days);
@@ -270,12 +220,10 @@ export function CleanupSection() {
   );
 
   const onSlideFinished = useCallback(() => {
-    // The user lifted their finger, so the choice is settled.
     draftingRef.current = false;
 
-    // The slider may have moved without JS hearing about it. If the value it
-    // last reported differs from what JS recorded, adopt it — that is what
-    // the user actually chose.
+    // Compose sometimes moves the thumb without telling JS — adopt the last
+    // touched value so the slider reflects what the user actually chose.
     const touched = lastTouchedRef.current;
     if (touched !== null) {
       const next = Math.round(touched);
@@ -284,8 +232,7 @@ export function CleanupSection() {
       }
     }
 
-    // If the debounce is still pending, commit now rather than making them
-    // wait out the timer.
+    // Commit now rather than making the user wait out the debounce.
     if (commitTimer.current && settings.cleanupEnabled) {
       clearTimeout(commitTimer.current);
       commitTimer.current = null;
@@ -293,13 +240,7 @@ export function CleanupSection() {
     }
   }, [draftStep, interval, save, settings]);
 
-  /**
-   * The colours the slider is painted with.
-   *
-   * While cleanup is off the slider is drawn in the colours Material 3 uses
-   * for a disabled control, but it stays interactive: the range can be
-   * chosen before the thing that acts on it is switched on.
-   */
+  /** Off-state colours with the slider still interactive (see slider-colors). */
   const sliderColors = useMemo(
     () =>
       settings.cleanupEnabled

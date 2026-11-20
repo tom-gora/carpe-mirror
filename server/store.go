@@ -14,11 +14,7 @@ import (
 // Note is a single journal entry.
 //
 // Notes are immutable: once written, a note's id, ts and body never change.
-// The only thing that can happen to one is that it gets marked deleted.
-//
-// A deleted note keeps its row — and its body — so the deletion is a fact the
-// server can report rather than a disappearance. Both sides mirror this
-// shape exactly: id, ts, body, deleted.
+// Deletion is a flag, not a row removal — both sides mirror the same shape.
 type Note struct {
 	ID      string `json:"id"`
 	TS      int64  `json:"ts"`
@@ -26,13 +22,10 @@ type Note struct {
 	Deleted bool   `json:"deleted"`
 }
 
-// ErrDeleted is returned when a write targets a note that has been deleted.
 var ErrDeleted = errors.New("note has been deleted")
 
-// ErrMarkedForCleanup is returned when a write targets a note marked for cleanup.
 var ErrMarkedForCleanup = errors.New("note is marked for cleanup")
 
-// Store is the SQLite-backed note store.
 type Store struct {
 	db *sql.DB
 }
@@ -73,7 +66,6 @@ func OpenStore(path string) (*Store, error) {
 	if _, err := db.Exec(
 		`ALTER TABLE notes ADD COLUMN marked_for_cleanup_at INTEGER`,
 	); err != nil {
-		// The column already exists on an existing database.
 		if !strings.Contains(err.Error(), "duplicate column name") {
 			db.Close()
 			return nil, fmt.Errorf("migrate notes: %w", err)
@@ -124,14 +116,9 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// ListNotes returns every note with from <= ts < to, oldest first.
-//
-// Live and deleted notes are returned together, each carrying its own
-// `deleted` flag. The client needs both: the live ones to display, and the
-// deleted ones so it can apply the deletion locally.
-//
-// The bounds are plain epoch milliseconds. The server does no timezone maths —
-// "today" is the client's notion of it, and the client computes the bounds.
+// ListNotes returns every note with `from <= ts < to`, oldest first. Live
+// and deleted are returned together; the client applies the `deleted` flag
+// locally.
 func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 	rows, err := s.db.Query(
 		`SELECT id, ts, body, deleted
@@ -159,19 +146,15 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 	return notes, rows.Err()
 }
 
-// BumpRevision increments the notes revision and returns the new value.
+// BumpRevision increments the notes revision.
 //
-// The revision counts the structural changes to the notes: an insert, a
-// deletion, and the cleanup. A client compares the revision it last saw
-// against the current one, and pulls everything when they differ — because a
-// structural change is the only thing that can add or remove a day from its
-// history.
+// The revision counts the structural changes to the notes — an insert, a
+// deletion, or the cleanup. The client caches the last revision it has
+// seen and pulls everything when the server's differs, because a
+// structural change is the only thing that can add or remove a day.
 //
-// A counter rather than a timestamp, because two changes in the same
-// millisecond would be indistinguishable with a timestamp.
-//
-// The read and the write are one operation as far as other goroutines are
-// concerned, because the store holds a single connection.
+// A counter rather than a timestamp because two changes in the same
+// millisecond would be indistinguishable otherwise.
 func (s *Store) BumpRevision() (int64, error) {
 	var current int64
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&current)
@@ -180,17 +163,9 @@ func (s *Store) BumpRevision() (int64, error) {
 	}
 
 	next := current + 1
-
-	// The counter is reset now and then so it cannot grow without bound.
-	//
-	// A reset is safe because the client compares for *inequality*, not for
-	// "the server is ahead". It sees a different number, pulls everything
-	// once, stores the new number and is back in step.
-	//
-	// The ceiling is far above anything real — it would take a million
-	// writes a second for two hundred thousand years — so this is about
-	// keeping the number tidy, not about overflow.
 	if next >= revisionResetCeiling {
+		// Keeps the number tidy. A reset is safe because the client compares
+		// for *inequality* — it sees a different number, pulls, stores, done.
 		next = 1
 	}
 
@@ -205,10 +180,8 @@ func (s *Store) BumpRevision() (int64, error) {
 	return next, nil
 }
 
-// CurrentRevision reads the notes revision.
-//
-// Zero when it has never been bumped, which every client reads as "there has
-// been a change since you last looked".
+// CurrentRevision reads the notes revision. Zero when never bumped — every
+// client reads that as "something changed since you last looked".
 func (s *Store) CurrentRevision() (int64, error) {
 	var value string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&value)
@@ -226,17 +199,8 @@ func (s *Store) CurrentRevision() (int64, error) {
 	return n, nil
 }
 
-// PutNote stores a note.
-//
-// The id is assigned by the client, so pushing the same note twice is
-// harmless: the second attempt finds the existing row and leaves it alone.
-//
-// If the note has been deleted, the write is refused with ErrDeleted. There
-// is no edit mechanism, so the only thing that can arrive here for a deleted
-// note is a stale client that has not learned about the deletion yet.
-//
-// The second return value reports whether the note was newly created (true)
-// or already existed (false).
+// PutNote stores a note. Idempotent by id. Refuses to write a deleted
+// note (ErrDeleted). The bool reports whether the row was newly created.
 func (s *Store) PutNote(n Note) (Note, bool, error) {
 	if n.ID == "" {
 		return Note{}, false, errors.New("note id is required")
@@ -274,10 +238,7 @@ func (s *Store) PutNote(n Note) (Note, bool, error) {
 	return stored, true, nil
 }
 
-// DeleteNote marks a note as deleted.
-//
-// The row stays — with its body — so the deletion is a fact the server can
-// report rather than a disappearance. Live queries filter these out.
+// DeleteNote marks a note as deleted; the row stays with its body.
 func (s *Store) DeleteNote(id string) error {
 	res, err := s.db.Exec(
 		`UPDATE notes SET deleted = 1
@@ -326,7 +287,7 @@ func (s *Store) DeleteMarkedBefore(before int64) (int64, error) {
 	return res.RowsAffected()
 }
 
-// GetSetting reads a setting, returning an empty string when it is unset.
+// GetSetting reads a setting; empty string when unset.
 func (s *Store) GetSetting(key string) (string, error) {
 	var value string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
