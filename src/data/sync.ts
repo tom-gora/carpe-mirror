@@ -13,9 +13,11 @@ import { withOperationLock } from '@/data/operation-lock';
 import { notePush } from '@/data/own-poke';
 import {
   deleteNote,
+  deleteNoteFrom,
   fetchNotes,
   fetchSettings,
   postNote,
+  postNoteTo,
 } from '@/data/remote';
 import {
   getNotesRevision,
@@ -364,5 +366,45 @@ export async function checkDayList(): Promise<SyncResult | null> {
     debug('sync', 'revision check failed', { error: String(error) });
     return null;
   }
+}
+
+/** Pushes pending local writes to a specific server URL. Throws on failure. */
+export async function pushOnlyTo(base: string): Promise<{ pushed: number }> {
+  const pending = await listUnsyncedNotes();
+  if (pending.length === 0) return { pushed: 0 };
+
+  const accepted: string[] = [];
+  const failed: string[] = [];
+  const writeId = newWriteId();
+
+  for (const note of pending) {
+    if (note.deleted) {
+      const ok = await deleteNoteFrom(base, note.id);
+      if (ok) accepted.push(note.id);
+      else failed.push(note.id);
+      continue;
+    }
+
+    const result = await postNoteTo(
+      base,
+      { id: note.id, ts: note.ts, body: note.body },
+      writeId,
+    );
+    if (result.accepted) accepted.push(note.id);
+    else failed.push(note.id);
+  }
+
+  if (failed.length > 0) {
+    throw new Error(
+      `Could not push ${failed.length} note(s) to the previous server.`,
+    );
+  }
+
+  if (accepted.length > 0) {
+    await markSynced(accepted);
+    notePush(writeId);
+  }
+
+  return { pushed: accepted.length };
 }
 

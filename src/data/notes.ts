@@ -194,3 +194,9 @@ export async function deleteMarkedBefore(before: number): Promise<number> {
   );
   return result.changes;
 }
+
+/** Hard wipe of every note row, live and deleted. Used when swapping the server. */
+export async function clearAllNotes(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM notes');
+}

@@ -190,27 +190,56 @@ export async function postNote(
 export async function deleteNote(id: string): Promise<boolean> {
   const base = await apiUrl();
   if (!base) return false;
+  return deleteNoteFrom(base, id);
+}
 
+/** `postNote` against an explicit base URL. */
+export async function postNoteTo(
+  base: string,
+  note: RemoteNote,
+  writeId: string,
+): Promise<{
+  accepted: boolean;
+  deleted: boolean;
+  revision: number;
+}> {
   try {
-    const response = await fetch(`${base}/notes/${id}`, { method: 'DELETE' });
-    if (response.status === 404) {
-      return true;
+    const response = await fetch(`${base}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: note.id,
+        ts: note.ts,
+        body: note.body,
+        writeId,
+      }),
+    });
+
+    if (response.status === 409) {
+      return { accepted: false, deleted: true, revision: 0 };
     }
     if (!response.ok) {
-      debug('remote', 'delete note failed', {
-        status: response.status,
-        id,
-      });
-      return false;
+      return { accepted: false, deleted: false, revision: 0 };
     }
 
-    debug('remote', 'deleted note', { id });
-    return true;
-  } catch (error) {
-    debug('remote', 'delete note errored', {
-      id,
-      error: String(error),
-    });
+    const written = (await response.json()) as RemoteNote & { revision?: number };
+    return {
+      accepted: true,
+      deleted: false,
+      revision: written.revision ?? 0,
+    };
+  } catch {
+    return { accepted: false, deleted: false, revision: 0 };
+  }
+}
+
+/** `deleteNote` against an explicit base URL. */
+export async function deleteNoteFrom(base: string, id: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/notes/${id}`, { method: 'DELETE' });
+    if (response.status === 404) return true;
+    return response.ok;
+  } catch {
     return false;
   }
 }

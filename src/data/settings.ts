@@ -125,6 +125,15 @@ export async function setNotesRevision(revision: number): Promise<void> {
   await setSetting(NOTES_REVISION_KEY, String(revision));
 }
 
+/** Resets the values the client learned from the previous server. */
+export async function clearSyncBookkeeping(): Promise<void> {
+  await Promise.all([
+    setSetting(NOTES_REVISION_KEY, '0'),
+    setSetting(CLEANUP_LAST_RUN_KEY, ''),
+    setSetting(CLEANUP_LAST_ZONE_KEY, ''),
+  ]);
+}
+
 /** The server URL this client uses, or null to use the baked-in default. */
 export async function getServerUrl(): Promise<string | null> {
   const db = await getDb();
