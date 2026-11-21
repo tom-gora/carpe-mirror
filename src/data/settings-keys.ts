@@ -21,3 +21,6 @@ export const NOTES_REVISION_KEY = 'notes.revision';
 
 /** The server URL this client talks to, overriding the baked-in default. */
 export const SERVER_URL_KEY = 'server.url';
+
+/** Whether shaking the device clears the composer input on the Write screen. */
+export const SHAKE_TO_CLEAR_KEY = 'shakeToClear';

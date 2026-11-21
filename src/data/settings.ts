@@ -7,6 +7,7 @@ import {
   CLEANUP_LAST_ZONE_KEY,
   NOTES_REVISION_KEY,
   SERVER_URL_KEY,
+  SHAKE_TO_CLEAR_KEY,
   THEME_KEY,
 } from '@/data/settings-keys';
 
@@ -136,6 +137,21 @@ export async function getServerUrl(): Promise<string | null> {
 
 export async function setServerUrl(url: string): Promise<void> {
   await setSetting(SERVER_URL_KEY, url);
+}
+
+export const DEFAULT_SHAKE_TO_CLEAR = false;
+
+export async function getShakeToClear(): Promise<boolean> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    SHAKE_TO_CLEAR_KEY,
+  );
+  return row?.value === 'true';
+}
+
+export async function setShakeToClear(enabled: boolean): Promise<void> {
+  await setSetting(SHAKE_TO_CLEAR_KEY, String(enabled));
 }
 
 async function setSetting(key: string, value: string): Promise<void> {

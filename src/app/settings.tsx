@@ -5,6 +5,7 @@ import { HeaderVignette } from "@/components/header-vignette";
 import { CleanupSection } from "@/components/settings/cleanup-section";
 import { ServerSection } from "@/components/settings/server-section";
 import { ThemeSegmented } from "@/components/settings/theme-segmented";
+import { WriteSection } from "@/components/settings/write-section";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, BrandSpace, Spacing } from "@/constants/theme";
@@ -61,6 +62,14 @@ export default function SettingsScreen() {
           <View style={styles.group}>
             <ThemedText style={styles.groupLabel}>Theme</ThemedText>
             <ThemeSegmented />
+          </View>
+
+          <ThemedText themeColor="primary" style={styles.sectionHeader}>
+            Write
+          </ThemedText>
+
+          <View style={styles.group}>
+            <WriteSection />
           </View>
 
           <ThemedText themeColor="primary" style={styles.sectionHeader}>

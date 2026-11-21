@@ -1,50 +1,35 @@
-/**
- * The composer's two actions: Clear and Add.
- *
- * `Add` is the primary action, so it is a filled button; `Clear` is
- * secondary, so it is a text button with no fill.
- *
- * The Compose children need a `Host` to get the Material theme, and its
- * `colorScheme` is pinned to the app's effective scheme — otherwise an
- * explicit 'light' preference on a dark system would show dark buttons.
- */
-
-import {
-  Button,
-  Host,
-  Text,
-  TextButton,
-} from "@expo/ui/jetpack-compose";
+import { Button, Host, Text, TextButton } from "@expo/ui/jetpack-compose";
 import { StyleSheet, View } from "react-native";
 
 import { useThemeContext } from "@/components/theme-provider";
-import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { Spacing } from "@/constants/theme";
 
 export type ComposerButtonsProps = {
-  /** Called when Add is pressed. */
   onAdd: () => void;
-  /** Called when Clear is pressed. */
-  onClear: () => void;
-  /** Whether there is anything to add. */
+  onClear?: () => void;
+  showClear?: boolean;
   canAdd: boolean;
 };
 
-export function ComposerButtons({ onAdd, onClear, canAdd }: ComposerButtonsProps) {
+export function ComposerButtons({
+  onAdd,
+  onClear,
+  showClear,
+  canAdd,
+}: ComposerButtonsProps) {
   const { scheme } = useThemeContext();
   const theme = useTheme();
 
   return (
     <View style={styles.row}>
-      {/*
-        Each button gets its own Host. `matchContents` lets the Host size
-        itself to the Compose content, so the button hugs its label.
-      */}
-      <Host colorScheme={scheme} matchContents>
-        <TextButton onClick={onClear}>
-          <Text color={theme.textSecondary}>Clear</Text>
-        </TextButton>
-      </Host>
+      {showClear && onClear && (
+        <Host colorScheme={scheme} matchContents>
+          <TextButton onClick={onClear}>
+            <Text color={theme.textSecondary}>Clear</Text>
+          </TextButton>
+        </Host>
+      )}
 
       <Host colorScheme={scheme} matchContents>
         <Button onClick={onAdd} enabled={canAdd}>

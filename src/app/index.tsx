@@ -7,10 +7,12 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Accelerometer } from "expo-sensors";
 
 import { ComposerButtons } from "@/components/composer-buttons";
 import { HeaderVignette } from "@/components/header-vignette";
 import { NoteRow } from "@/components/note-row";
+import { useShakeToClear } from "@/components/shake-to-clear-provider";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useSync } from "@/components/sync-provider";
@@ -45,6 +47,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { syncNow, onChanged } = useSync();
   const keyboardHeight = useKeyboardHeight();
+  const { shakeToClear } = useShakeToClear();
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [draft, setDraft] = useState("");
@@ -53,6 +56,47 @@ export default function HomeScreen() {
     const { from, to } = localDayBounds();
     setNotes(await listNotesForDay(from, to));
   }, []);
+
+  useEffect(() => {
+    if (!shakeToClear) return;
+    Accelerometer.setUpdateInterval(50);
+    let lastFire = 0;
+    let peakCount = 0;
+    let firstPeakAt = 0;
+    let disarmTimer: ReturnType<typeof setTimeout> | null = null;
+    const reset = () => {
+      peakCount = 0;
+      if (disarmTimer) {
+        clearTimeout(disarmTimer);
+        disarmTimer = null;
+      }
+    };
+    const sub = Accelerometer.addListener(({ x, y, z }) => {
+      const g = Math.sqrt(x * x + y * y + z * z);
+      if (g <= 3.2) return;
+      const now = Date.now();
+      if (now - lastFire < 800) return;
+      if (peakCount === 0) firstPeakAt = now;
+      peakCount += 1;
+      if (peakCount < 3) {
+        disarmTimer = setTimeout(reset, 700);
+        return;
+      }
+      if (now - firstPeakAt < 1500) {
+        lastFire = now;
+        reset();
+        setDraft("");
+      } else {
+        firstPeakAt = now;
+        peakCount = 1;
+        disarmTimer = setTimeout(reset, 700);
+      }
+    });
+    return () => {
+      sub.remove();
+      reset();
+    };
+  }, [shakeToClear]);
 
   useEffect(() => {
     // The flag guards against setting state after unmount.
@@ -189,8 +233,15 @@ export default function HomeScreen() {
           <ComposerButtons
             onAdd={onAdd}
             onClear={onClear}
+            showClear={!shakeToClear}
             canAdd={draft.trim().length > 0}
           />
+
+          {shakeToClear && (
+            <ThemedText themeColor="textSecondary" style={styles.shakeHint}>
+              Shake to clear 🫨
+            </ThemedText>
+          )}
         </View>
       </KeyboardAvoidingView>
     </ThemedView>
@@ -248,5 +299,10 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.two,
     padding: Spacing.two,
     textAlignVertical: "top",
+  },
+  shakeHint: {
+    ...Typography.small,
+    opacity: 0.7,
+    alignSelf: "flex-end",
   },
 });
