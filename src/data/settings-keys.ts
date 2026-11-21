@@ -24,3 +24,6 @@ export const SERVER_URL_KEY = 'server.url';
 
 /** Whether shaking the device clears the composer input on the Write screen. */
 export const SHAKE_TO_CLEAR_KEY = 'shakeToClear';
+
+/** Whether the speech-to-note recorder is shown on the Write screen. */
+export const SPEECH_TO_NOTE_KEY = 'speechToNote';

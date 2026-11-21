@@ -8,6 +8,7 @@ import {
   NOTES_REVISION_KEY,
   SERVER_URL_KEY,
   SHAKE_TO_CLEAR_KEY,
+  SPEECH_TO_NOTE_KEY,
   THEME_KEY,
 } from '@/data/settings-keys';
 
@@ -161,6 +162,21 @@ export async function getShakeToClear(): Promise<boolean> {
 
 export async function setShakeToClear(enabled: boolean): Promise<void> {
   await setSetting(SHAKE_TO_CLEAR_KEY, String(enabled));
+}
+
+export const DEFAULT_SPEECH_TO_NOTE = false;
+
+export async function getSpeechToNote(): Promise<boolean> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM settings WHERE key = ?',
+    SPEECH_TO_NOTE_KEY,
+  );
+  return row?.value === 'true';
+}
+
+export async function setSpeechToNote(enabled: boolean): Promise<void> {
+  await setSetting(SPEECH_TO_NOTE_KEY, String(enabled));
 }
 
 async function setSetting(key: string, value: string): Promise<void> {

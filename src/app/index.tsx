@@ -12,7 +12,9 @@ import { Accelerometer } from "expo-sensors";
 import { ComposerButtons } from "@/components/composer-buttons";
 import { HeaderVignette } from "@/components/header-vignette";
 import { NoteRow } from "@/components/note-row";
+import { SpeechRecorder } from "@/components/speech-recorder";
 import { useShakeToClear } from "@/components/shake-to-clear-provider";
+import { useSpeechToNote } from "@/components/speech-to-note-provider";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useSync } from "@/components/sync-provider";
@@ -48,6 +50,7 @@ export default function HomeScreen() {
   const { syncNow, onChanged } = useSync();
   const keyboardHeight = useKeyboardHeight();
   const { shakeToClear } = useShakeToClear();
+  const { speechToNote } = useSpeechToNote();
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [draft, setDraft] = useState("");
@@ -230,12 +233,16 @@ export default function HomeScreen() {
             onChangeText={setDraft}
             multiline
           />
-          <ComposerButtons
-            onAdd={onAdd}
-            onClear={onClear}
-            showClear={!shakeToClear}
-            canAdd={draft.trim().length > 0}
-          />
+
+          <View style={styles.controlsRow}>
+            {speechToNote && <SpeechRecorder />}
+            <ComposerButtons
+              onAdd={onAdd}
+              onClear={onClear}
+              showClear={!shakeToClear}
+              canAdd={draft.trim().length > 0}
+            />
+          </View>
 
           {shakeToClear && (
             <ThemedText themeColor="textSecondary" style={styles.shakeHint}>
@@ -290,6 +297,12 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.two,
+    gap: Spacing.two,
+  },
+  controlsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
     gap: Spacing.two,
   },
   input: {

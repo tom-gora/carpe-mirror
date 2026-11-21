@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppTabs from "@/components/app-tabs";
 import { Logo } from "@/components/brand/logo";
 import { ShakeToClearProvider } from "@/components/shake-to-clear-provider";
+import { SpeechToNoteProvider } from "@/components/speech-to-note-provider";
 import { SyncProvider } from "@/components/sync-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { BrandSpace, Spacing } from "@/constants/theme";
@@ -24,6 +25,7 @@ export default function RootLayout() {
         value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
       >
         <ShakeToClearProvider>
+        <SpeechToNoteProvider>
         <SyncProvider>
           {/*
             The logo lives here, above the tab navigator, rather than in
@@ -45,6 +47,7 @@ export default function RootLayout() {
             <AppTabs />
           </View>
         </SyncProvider>
+        </SpeechToNoteProvider>
         </ShakeToClearProvider>
       </RouterThemeProvider>
     </ThemeProvider>
