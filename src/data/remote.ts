@@ -53,7 +53,7 @@ export async function eventsUrl(): Promise<string> {
   const base = await apiUrl();
   // A relative URL makes the WebSocket constructor throw, which takes the
   // whole app down rather than just failing to connect.
-  if (!/^wss?:\/\//.test(base)) return '';
+  if (!/^https?:\/\//.test(base)) return '';
   return base.replace(/^http/, 'ws') + '/events';
 }
 
