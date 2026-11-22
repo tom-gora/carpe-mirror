@@ -126,11 +126,7 @@ export default function ReadScreen() {
           },
         ]}
       >
-        {/*
-          The logo is drawn over the whole tab navigator, so it is in the same
-          place on every tab. The day wheel is pushed right to clear it. The
-          scroll hint is shown only when there is somewhere to scroll to.
-        */}
+        {/* Scroll hint only when there's somewhere to scroll to. */}
         {days.length > 1 && (
           <View style={styles.scrollHintSlot}>
             <ScrollHint color={theme.textSecondary} />
@@ -169,10 +165,7 @@ const styles = StyleSheet.create({
     zIndex: LAYER_HEADER,
   },
   scrollHintSlot: {
-    // Sits to the left of the wheel. `alignItems: center` on the header row
-    // centres the hint against the 56pt wheel slot, which is taller than the
-    // 32pt date's 38pt line box, so the chevron would sit a few pixels below
-    // the date's optical centre. The negative top margin pulls it back up.
+    // Negative top pulls the chevron back to the date's optical centre.
     marginTop: -12,
     marginRight: 10,
   },

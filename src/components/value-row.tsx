@@ -1,14 +1,4 @@
-/**
- * A settings row that shows the current value and opens an editor on tap.
- *
- * Used for any setting whose value is a single string — the server URL today,
- * but the same shape fits display name, API tokens, anything a future
- * setting might need to collect.
- *
- * Renders the row's own subtitle in the section-header style so the parent
- * doesn't have to add one. A trailing chevron signals "this opens
- * something" the way Material does for tap-to-edit rows.
- */
+/** Tap-to-edit settings row. Owns its subtitle in section-header style so the parent doesn't add one. */
 
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 

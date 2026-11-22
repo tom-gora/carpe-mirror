@@ -1,17 +1,4 @@
-/**
- * A vignette that fades a scrolling list into the page background.
- *
- * Sits at the seam between a header and the content that scrolls under it:
- * the top of the note list on the Write screen, the bottom of the fixed bar
- * on the Settings screen. The content dissolves into the page instead of
- * being cut off.
- *
- * Uses RN's built-in `backgroundImage` rather than `expo-linear-gradient`,
- * which renders a plain solid rectangle in Expo Go.
- *
- * The stops keep the top 60% opaque and put the fade in the bottom 40% —
- * a two-stop linear reads as too gentle on dark backgrounds.
- */
+/** Fades a scrolling list into the page background at the header seam. Uses RN's `backgroundImage` (expo-linear-gradient renders a solid rectangle in Expo Go). */
 
 import { StyleSheet, View } from "react-native";
 
@@ -21,7 +8,6 @@ import { useTheme } from "@/hooks/use-theme";
 
 function hexToRgba(hex: string, alpha: number): string {
   const h = hex.replace("#", "");
-  // 3-digit shorthand (#abc) expands to #aabbcc.
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);

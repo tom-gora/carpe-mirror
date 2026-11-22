@@ -14,20 +14,7 @@ import { LAYER_HEADER } from "@/constants/layers";
 import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
-/**
- * App settings.
- *
- * Laid out the way Android's own Settings app lays things out: a screen
- * title, a coloured section header per group, and the settings themselves.
- *
- * The title is a fixed bar above the list rather than part of it, so the
- * list scrolls under it instead of taking it along. That leaves the title
- * in place however long the list gets.
- *
- * The bottom tab bar is also excluded from the scroll: a `marginBottom`
- * equal to `BottomTabInset` keeps the last row from sliding under the tabs
- * on aspect ratios where the tab bar would otherwise overlap.
- */
+/** Settings. Android-style sections; title in a fixed bar so the list scrolls under it. */
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
@@ -48,8 +35,7 @@ export default function SettingsScreen() {
             styles.content,
             {
               paddingTop: headerHeight,
-              // BottomTabInset stops the last row from sliding under the
-              // tab bar; the four keeps it visually off the bar.
+              // BottomTabInset stops the last row from sliding under the tabs.
               paddingBottom: BottomTabInset + Spacing.four,
             },
           ]}
@@ -80,21 +66,14 @@ export default function SettingsScreen() {
             <CleanupSection />
           </View>
 
-          {/*
-            The Server row labels itself in the section-header style, so
-            there is no separate header above it. Future self-labelling
-            rows go here the same way.
-          */}
+          {/* The Server row labels itself in section-header style — no separate header above it. */}
           <View style={styles.group}>
             <ServerSection />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/*
-        The fixed bar. It sits above the list, which scrolls under it, and
-        carries the screen title.
-      */}
+      {/* Fixed bar above the list. Carries the screen title. */}
       <View
         style={[
           styles.header,

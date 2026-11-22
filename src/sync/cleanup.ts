@@ -12,9 +12,8 @@ import {
 
 export const CLEANUP_SETTLE_MS = 500;
 
-// The check is cheap (last-run date vs today). A short interval means a
-// cleanup that came due while backgrounded runs shortly after the app
-// comes back, instead of waiting for the next midnight.
+// Cheap check (last-run date vs today). Short interval so a cleanup that
+// came due while backgrounded runs shortly after the app returns.
 export const CLEANUP_CHECK_INTERVAL_MS = 60_000;
 
 export type CleanupResult = {
@@ -117,11 +116,9 @@ export async function runCleanupWithLock(
 
 export function scheduleCleanup(onChanged?: () => void): () => void {
   const timer = setInterval(() => {
-    // The failure is caught on purpose. A rejection that is not handled
-    // becomes an unhandled promise rejection, which Expo turns into its red
-    // error screen — and that screen swallows every touch, freezing the app.
-    // A cleanup that fails is a cleanup that did not happen; the next tick
-    // tries again.
+    // Failure caught on purpose: an unhandled rejection becomes Expo's red
+    // error screen, which swallows touch and freezes the app. A failed
+    // cleanup is just a missed cleanup; the next tick tries again.
     void runCleanupWithLock()
       .then((result) => {
         if (result.changed) onChanged?.();

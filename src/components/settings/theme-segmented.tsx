@@ -1,15 +1,4 @@
-/**
- * The theme choice, as a Material 3 segmented button.
- *
- * Native `@expo/ui` component — the selected segment is a filled pill that
- * overlaps the track, exactly as in Android's own Settings app. The colours
- * come from the Compose theme, so they follow Material You automatically.
- *
- * Order is System / Dark / Light, matching the platform convention.
- *
- * The Host's `colorScheme` is pinned to the app's effective scheme — otherwise
- * an explicit 'light' preference on a dark system would show a dark control.
- */
+/** Theme choice as a Material 3 segmented button. Host uses the effective scheme so a stored 'light' on a dark system renders light. */
 
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import {
@@ -35,9 +24,7 @@ export function ThemeSegmented() {
 
   return (
     // The wrapping View gives the Host a definite width — `alignSelf: stretch`
-    // alone isn't enough when the segmented row uses `fillMaxWidth`, because
-    // the native Host measures its child against whatever width the parent
-    // View resolves to.
+    // alone isn't enough when the segmented row uses `fillMaxWidth`.
     <View style={styles.wrap}>
       <Host colorScheme={scheme} matchContents style={styles.host}>
         <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>

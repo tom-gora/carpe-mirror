@@ -102,7 +102,6 @@ export default function HomeScreen() {
   }, [shakeToClear]);
 
   useEffect(() => {
-    // The flag guards against setting state after unmount.
     let cancelled = false;
     (async () => {
       const { from, to } = localDayBounds();
@@ -145,12 +144,7 @@ export default function HomeScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      {/*
-        On iOS this pads the content by the keyboard height. On Android the
-        manifest's adjustResize already shrinks the window to the keyboard's
-        top edge, so the composer rides up on its own and the padding here
-        works out to nothing.
-      */}
+      {/* On iOS this pads by keyboard height; on Android adjustResize handles it. */}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior="padding"
@@ -164,11 +158,6 @@ export default function HomeScreen() {
             },
           ]}
         >
-          {/*
-            The logo itself is drawn over the whole tab navigator, so it sits
-            in exactly the same place on every tab. This row only reserves the
-            room for it.
-          */}
           <View style={styles.headerDate}>
             <ThemedText
               style={styles.headerHeadline}
@@ -184,15 +173,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/*
-          Newest at the bottom, just above the input.
-
-          The data layer returns notes oldest-first (the natural chronological
-          order). `inverted` flips the list vertically, so the first item
-          renders at the bottom and the list opens anchored there. Feeding it
-          newest-first therefore puts the newest entry directly above the input
-          box, with older notes extending upward as you scroll back.
-        */}
+        {/* `inverted` flips oldest-first so the newest note lands just above the input. */}
         <View style={styles.flex}>
           <FlatList
             style={styles.flex}
@@ -212,10 +193,7 @@ export default function HomeScreen() {
             styles.composer,
             {
               borderTopColor: theme.backgroundElement,
-              // The navigation-bar inset only applies while the keyboard
-              // is closed.
-              paddingBottom:
-                (keyboardHeight > 0 ? 0 : insets.bottom) + Spacing.two,
+              paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + Spacing.two,
             },
           ]}
         >
@@ -278,11 +256,8 @@ const styles = StyleSheet.create({
   },
   headerDate: {
     alignItems: "flex-end",
-    // Keeps the date clear of the logo, which overlaps from the left. The
-    // logo is 72pt wide and starts at Spacing.three, so 16 + 72 + a gap is
-    // all that is needed.
+    // Logo is 72pt wide starting at Spacing.three; 16 + 72 + a gap clears it.
     marginLeft: 100,
-    // The headline must stay on one line even when the weekday is long.
     flexShrink: 0,
     maxWidth: "100%",
   },

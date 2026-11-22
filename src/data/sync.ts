@@ -28,7 +28,7 @@ import {
 import { performCleanup } from '@/sync/cleanup';
 import { newWriteId } from '@/data/write-id';
 
-/** What one sync pass changed locally. `changed` is what the UI listens for. */
+/** One sync pass result. `changed` is what the UI listens for. */
 export type SyncResult = {
   changed: boolean;
   pushed: number;
@@ -36,17 +36,12 @@ export type SyncResult = {
   deleted: number;
 };
 
-/** How much of the server's data a sync pass looks at. */
+/** Window of the server's data this pass looks at. */
 export type SyncScope = 'today' | 'all';
 
 export { isOwnNoteEvent } from '@/data/own-poke';
 
-/**
- * Pushes every row the server has not accepted yet. A live row is POSTed; a
- * deleted one is DELETEd. The `deleted` flag travels as a flag, not as an
- * absence — that is what keeps a deletion from being undone by a stale
- * client.
- */
+/** Pushes every unsynced row. Live → POST; deleted → DELETE. The deleted flag travels as a flag, not as an absence — that's what keeps a stale client from undoing a deletion. */
 async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   const pending = await listUnsyncedNotes();
   if (pending.length === 0) {
@@ -79,7 +74,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
       deletedRemotely.push(note.id);
     }
 
-    // Record the server's revision so this client's own write does not look
+    // Record the server's revision so this client's own write doesn't look
     // like a change it missed.
     if (result.revision > 0) {
       await setNotesRevision(result.revision);
@@ -106,14 +101,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   };
 }
 
-/**
- * Pulls notes from the server and merges them in.
- *
- * The window is the device's local day for `'today'` and `[0, now]` for
- * `'all'`. Live and deleted server rows are both upserted: the `deleted`
- * flag overwrites a live local copy, which is what makes the deletion
- * travel.
- */
+/** Pulls notes from the server and merges them. Live + deleted rows both upserted; the deleted flag overwrites a live local copy. */
 async function pull(scope: SyncScope): Promise<{
   changed: boolean;
   pulled: number;
@@ -174,8 +162,7 @@ async function pull(scope: SyncScope): Promise<{
   };
 }
 
-// `'all'` uses `now` rather than the end of the day, so a note with a future
-// timestamp cannot sneak in.
+// `'all'` uses now rather than end-of-day so a future-dated note can't sneak in.
 function pullWindow(scope: SyncScope): { from: number; to: number } {
   if (scope === 'all') {
     return { from: 0, to: Date.now() };
@@ -188,17 +175,7 @@ async function countNotesBetween(from: number, to: number): Promise<number> {
   return notes.length;
 }
 
-/**
- * Re-pushes local notes the server does not have at all.
- *
- * `synced` only proves the server accepted a note once, so a note missing
- * from a restored server database would sit marked as synced forever. The
- * pull told us which ids the server has — live and deleted; a local note in
- * neither is an orphan.
- *
- * A note the server has marked deleted is not an orphan: it is in the
- * deleted list, so it is never re-pushed.
- */
+/** Re-pushes local notes the server doesn't have at all. `synced` only proves one-time acceptance; a note missing from a restored server DB would sit marked forever. A note in the server's deleted list is not an orphan. */
 async function repushOrphans(
   scope: SyncScope,
   serverIds: Set<string>
@@ -238,15 +215,7 @@ async function repushOrphans(
   return restored;
 }
 
-/**
- * One full sync pass: push, pull, repair.
- *
- * One pass at a time — two overlapping passes would both read the unsynced
- * notes before either marked them synced, and the resulting pushes would
- * keep the server broadcasting.
- *
- * Never throws. A failed pass is a missed pass.
- */
+/** One pass: settings → cleanup → push → pull → orphan-repair. Single-flight via inFlight; never throws. */
 let inFlight: Promise<SyncResult> | null = null;
 
 export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
@@ -255,8 +224,7 @@ export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
   debug('sync', `start (${scope})`);
 
   inFlight = withOperationLock(async () => {
-    // Settings first, so a changed interval applies to the cleanup that
-    // follows.
+    // Settings first so a changed interval applies to the cleanup below.
     const settings = await refreshSettings();
     if (settings) {
       debug('sync', 'settings', {
@@ -267,9 +235,9 @@ export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
       debug('sync', 'settings unavailable, using cached values');
     }
 
-    // Cleanup runs before the pull so a note past the cutoff is hidden
-    // locally even when the server still sends it. The lock is already held
-    // here; taking it again would deadlock.
+    // Cleanup before the pull so a past-cutoff note is hidden locally even
+    // when the server still sends it. Lock is already held — re-taking it
+    // would deadlock.
     const cleanup = await performCleanup();
 
     const result = await runSync(scope);
@@ -311,19 +279,7 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
   }
 }
 
-/**
- * Pulls the whole history when the server's revision differs from the
- * client's cached one.
- *
- * A day can only appear or disappear because of an insert, a deletion, or
- * the cleanup — all of which tick the server's revision. A revision that has
- * not moved means the day list cannot have changed.
- *
- * Inequality rather than "ahead", because the revision can go backwards if
- * the server is reset; an "ahead"-only check would never pull again.
- *
- * Returns null when nothing was pulled, or when the comparison failed.
- */
+/** Full pull when the server's revision differs from the cached one. Inequality, not "ahead", because a server reset drops the revision backwards. Returns null when nothing changed or the check failed. */
 export async function checkDayList(): Promise<SyncResult | null> {
   try {
     const localDays = daySpanOf(await listDaysWithNotes());
@@ -343,8 +299,7 @@ export async function checkDayList(): Promise<SyncResult | null> {
     const full = await pull('all');
     const restored = await repushOrphans('all', full.serverIds);
 
-    // The server's number is stored as it is. If the server was reset, the
-    // revision can go backwards and the client has to follow it.
+    // If the server was reset, the revision can go backwards — follow it.
     await setNotesRevision(full.revision);
 
     // A pull can add a day and remove another, leaving the note count the

@@ -56,12 +56,9 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   }
 }
 
-// Seeds today as the last cleanup run on a fresh database. Without this
-// the first sweep would fire immediately, even though a fresh install
-// has no history to clean. Existing databases are left alone.
-//
-// The zone is written alongside the date because the due check treats a
-// zone mismatch as "due" — a date without a zone would misfire.
+// Seeds today as last cleanup run on a fresh DB so the first sweep doesn't
+// fire immediately. Zone is written alongside the date because the due check
+// treats a zone mismatch as "due".
 async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ value: string }>(
     'SELECT value FROM settings WHERE key = ?',
@@ -86,11 +83,7 @@ async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
 
 let dbSync: SQLite.SQLiteDatabase | null = null;
 
-/**
- * Synchronous accessor, for the few places that must not wait a tick before
- * reading a value — currently the theme preference, which would otherwise
- * flash the wrong colours on startup.
- */
+/** Synchronous accessor for the theme preference, which would otherwise flash the wrong colours on startup. */
 export function getDbSync(): SQLite.SQLiteDatabase {
   if (!dbSync) {
     dbSync = SQLite.openDatabaseSync(DATABASE_NAME);

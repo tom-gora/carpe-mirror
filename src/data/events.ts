@@ -2,9 +2,8 @@ import { debug } from '@/data/debug';
 import { eventsUrl } from '@/data/remote';
 import type { CleanupSettings } from '@/data/settings';
 
-// Quick retries at first (server restart during development); settles into
-// a slow idle retry. The socket is only a push channel — a long offline
-// spell is not a correctness problem.
+// Quick retries at first (server restart during dev); settles into a slow
+// idle retry. The socket is only a push channel — long offline is fine.
 const RECONNECT_DELAYS = [
   1_000,
   2_000,
@@ -18,16 +17,11 @@ const RECONNECT_DELAYS = [
 /** How long to wait for `onopen` before giving up on a connection attempt. */
 const CONNECT_TIMEOUT_MS = 10_000;
 
-/** The event the server sends when the notes have changed. */
 const EVENT_DATA_CHANGED = 'data_changed';
-
-/** The event the server sends when the shared settings have changed. */
 const EVENT_SETTINGS_CHANGED = 'settings_changed';
 
 type EventHandler = () => void;
-
 type PokeHandler = (writeId: string) => void;
-
 /** Called when the shared settings change on the server. */
 type SettingsHandler = (settings: CleanupSettings, writeId: string) => void;
 

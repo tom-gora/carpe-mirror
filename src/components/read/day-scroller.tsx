@@ -1,5 +1,4 @@
-// Vertical wheel of the days that have notes, newest at the top. Only
-// days with notes appear, so an empty day is never selectable.
+// Vertical day wheel. Only days with notes appear, so an empty day is never selectable.
 
 import { Spacing } from "@/constants/theme";
 import {
@@ -14,17 +13,11 @@ import { ScrollHint } from "@/components/read/scroll-hint";
 import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
-// The row is the 32pt date (lineHeight 38) with the note count underneath
-// (lineHeight 15), so the slot has to be at least 53 tall or the count gets
-// clipped.
+// Row = 32pt date (lineHeight 38) + 15pt count. 56 fits both.
 const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 1;
-
-// The gap between the scroll hint's chevrons and the date.
 const HINT_GAP = 8;
-
-// The wheel's width. The longest label is "20 May 2026" at 32pt, which is
-// about 185pt wide; the rest is the hint's room.
+// Longest label "20 May 2026" is ~185pt at 32pt; the rest is hint room.
 const WHEEL_WIDTH = 190 + 24 + HINT_GAP;
 
 export type DayScrollerProps = {
@@ -66,14 +59,6 @@ export function DayScroller({
 
   return (
     <View style={styles.wrap}>
-      {/*
-        The hint is a sibling of the wheel, not a child of its rows — inside
-        renderItem it would repeat for every day.
-
-        It sits in a row with the wheel so it stays against the wheel's left
-        edge. The wheel's width leaves room for it, so the date still ends on
-        the same right edge as the other screens' headings.
-      */}
       {showHint && (
         <View style={styles.hintSlot} pointerEvents="none">
           <ScrollHint color={theme.textSecondary} />
@@ -97,10 +82,6 @@ export function DayScroller({
             const count = counts.get(item.value) ?? 0;
             return (
               <View style={styles.row}>
-                {/*
-                  The date and the weekday are in one column, so the weekday
-                  lines up under the date rather than at the wheel's edge.
-                */}
                 <View style={styles.column}>
                   <Text
                     numberOfLines={1}
@@ -159,10 +140,7 @@ function formatWeekday(key: string): string {
 
 const styles = StyleSheet.create({
   wrap: {
-    // A fixed width, so the header row's `justifyContent: flex-end` can push
-    // the wheel to the right and clear the logo on the left.
-    // The date is left-aligned in its slot, so the slot has to be exactly as
-    // wide as the widest label or the date drifts away from the hint.
+    // Fixed width: header row's flex-end pushes the wheel right to clear the logo.
     width: WHEEL_WIDTH,
     flexDirection: "row",
     alignItems: "center",
@@ -180,8 +158,6 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   column: {
-    // The column is as wide as the wheel, so the note count lands on the
-    // wheel's right edge, under the end of the date.
     width: "100%",
     alignItems: "flex-start",
   },
@@ -198,8 +174,6 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   hintSlot: {
-    // The chevrons are 24pt against a 56pt slot, so they need a lift to sit
-    // on the date's optical centre.
     marginTop: -8,
   },
   label: {

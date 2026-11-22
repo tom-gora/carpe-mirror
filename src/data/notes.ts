@@ -18,7 +18,7 @@ export function localDayBounds(now: Date = new Date()): { from: number; to: numb
   return { from, to };
 }
 
-/** Notes for one local day, oldest first. Deleted notes are left out. */
+/** Notes for one local day, oldest first. Live + not-yet-cleaned-up. */
 export async function listNotesForDay(
   from: number,
   to: number
@@ -46,7 +46,7 @@ export type NoteDay = {
   count: number;
 };
 
-/** Every local day with at least one note, newest first. Days are computed in JS because SQLite has no timezone-aware date grouping. */
+/** Every local day with at least one note, newest first. Computed in JS — SQLite has no timezone-aware date grouping. */
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ ts: number }>(

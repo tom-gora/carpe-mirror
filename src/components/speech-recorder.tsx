@@ -1,28 +1,4 @@
-/**
- * Speech-to-note recorder.
- *
- * Wraps `@appcitor/react-native-voice-to-text`, which owns the Android
- * `SpeechRecognizer`. The lib captures audio itself; we don't see the
- * samples — we only see the resulting text.
- *
- * Earlier versions tried to drive a live waveform-style bar indicator from
- * the lib's `VOLUME_CHANGED` and `AUDIO_BUFFER` events. Both fire too
- * sparsely or not at all on some OEM recognizers to produce visible motion
- * during normal speech, and chasing tuning for an indicator that doesn't
- * actually reflect live audio turned out to be more trouble than the
- * indicator was worth. Replaced with a simple animated textual marker that
- * says "recording…" — honest about what it is.
- *
- * UI phases:
- *   - idle       mic icon
- *   - listening  pulsing "recording" text indicator
- *   - processing cycling "…" dots
- *   - error      mic icon + red error message
- *
- * On `END` the latest `RESULTS.value` is committed to the parent via
- * `onTranscript`. The parent (Write screen) drops the text into the
- * composer draft.
- */
+/** Wraps @appcitor/react-native-voice-to-text. On END, calls onTranscript with the recognised text. */
 
 import {
   addEventListener,
@@ -55,22 +31,15 @@ import { Typography } from '@/constants/typography';
 import { debug } from '@/data/debug';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Tickers for the cycling dots during the processing phase. */
 const DOT_FRAMES = ['.', '..', '...'];
 const DOT_TICK_MS = 400;
-
-/** Pulse duration for the "recording" wordmark opacity oscillation. */
 const PULSE_MS = 900;
 
-/**
- * Android error codes the lib's docs say are not failures — they mean "I
- * stopped listening and heard nothing". Swallow them.
- */
+// Lib says these codes mean "nothing recognised", not a failure.
 const SPEECH_ERROR_NO_MATCH = 7;
 const SPEECH_ERROR_TIMEOUT = 6;
 
 export type SpeechRecorderProps = {
-  /** Called when a session ends with a recognised transcript. */
   onTranscript: (text: string) => void;
 };
 
@@ -83,23 +52,18 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  /**
-   * The most recent transcript we've seen. `PARTIAL_RESULTS` and `RESULTS`
-   * both write here; `END` reads once and hands off.
-   */
+  // Latest transcript from PARTIAL_RESULTS/RESULTS; read once on END.
   const latestTranscriptRef = useRef<string>('');
 
   const [dotIndex, setDotIndex] = useState(0);
 
-  // Latest `onTranscript` callback in a ref — passed in by the parent and
-  // safe to read from inside the lib's event handlers without re-subscribing.
+  // Mirror onTranscript so the event handlers below can read the latest
+  // callback without re-subscribing.
   const onTranscriptRef = useRef(onTranscript);
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
 
-  // Opacity oscillator for the "recording" wordmark. 0.4 → 1.0 → 0.4 over
-  // PULSE_MS, repeating while the recorder is in the listening phase.
   const pulse = useSharedValue(0.4);
   useEffect(() => {
     if (phase !== 'listening') {
@@ -125,18 +89,13 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
     };
   }, []);
 
-  // Phase tickers ----------------------------------------------------------------
-
   useEffect(() => {
     if (phase !== 'processing') return;
-
     const timer = setInterval(() => {
       setDotIndex((i) => (i + 1) % DOT_FRAMES.length);
     }, DOT_TICK_MS);
     return () => clearInterval(timer);
   }, [phase]);
-
-  // Subscriptions ---------------------------------------------------------------
 
   useEffect(() => {
     const commitAndReset = () => {
@@ -167,12 +126,10 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
 
       addEventListener(VoiceToTextEvents.ERROR, (e) => {
         debug('stt', 'error', { code: e.code, message: e.message });
-
         if (e.code === SPEECH_ERROR_NO_MATCH || e.code === SPEECH_ERROR_TIMEOUT) {
           commitAndReset();
           return;
         }
-
         setErrorMessage(e.message);
         setPhase('error');
       }),
@@ -188,8 +145,6 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       void destroy();
     };
   }, []);
-
-  // User actions ----------------------------------------------------------------
 
   const ensurePermission = async (): Promise<boolean> => {
     const already = await PermissionsAndroid.check(
@@ -224,6 +179,7 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       return;
     }
 
+    // Pre-flight: bail if the device can't recognise at all.
     const available = await isRecognitionAvailable().catch(() => false);
     if (!available) {
       setErrorMessage('Speech recognition is not available on this device.');
@@ -241,8 +197,6 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       setPhase('error');
     }
   };
-
-  // Render ----------------------------------------------------------------------
 
   const listening = phase === 'listening';
   const dots = DOT_FRAMES[dotIndex];
@@ -286,10 +240,6 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   );
 }
 
-// -----------------------------------------------------------------------------
-// Recording indicator
-// -----------------------------------------------------------------------------
-
 function RecordingIndicator({
   opacity,
 }: {
@@ -307,10 +257,6 @@ function RecordingIndicator({
     </Animated.View>
   );
 }
-
-// -----------------------------------------------------------------------------
-// Styles
-// -----------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
   container: {

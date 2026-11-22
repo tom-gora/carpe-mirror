@@ -1,14 +1,4 @@
-/**
- * A Material 3 dialog that collects a single string value.
- *
- * The dialog, the text field, and the buttons are all real Compose
- * components — all from `@expo/ui`, all following the device's Material
- * You palette.
- *
- * The owning screen owns the *truth* — this component only owns its draft
- * text and its busy/error UI. The `apply` callback runs the parent's
- * verify-and-save flow and reports back via thrown errors.
- */
+/** Material 3 single-field editor. Owns its draft text + busy/error UI; the parent's `apply` runs the save flow and throws to surface errors. */
 
 import { useState } from "react";
 
@@ -42,16 +32,12 @@ export type EditorModalProps = {
   initialValue: string;
   placeholder?: string;
   confirmLabel?: string;
-  /**
-   * Runs the parent's verify-and-save flow. Throw to surface an error in
-   * the modal; resolve to dismiss.
-   */
+  /** Runs the parent's verify-and-save flow. Throw to surface an error inline; resolve to dismiss. */
   apply: (next: string) => Promise<void>;
   onDismiss: () => void;
 };
 
-// Material 3 dialog metrics. The surface uses a 28dp corner radius — the
-// spec value for the `Dialog`'s elevated surface container.
+// Material 3 dialog metrics. 28dp is the spec value for the Dialog's elevated surface container.
 const DIALOG_CORNER_RADIUS = 28;
 const DIALOG_PADDING = 24;
 const CONTENT_GAP = 16;
@@ -67,17 +53,14 @@ export function EditorModal({
   onDismiss,
 }: EditorModalProps) {
   const { scheme } = useThemeContext();
-  // The native state backs the Compose text field. The React `text` mirrors
-  // it for the dirty check, the busy label, and the apply payload.
+  // Native state backs the Compose text field; React text mirrors it for the dirty check, busy label, and apply payload.
   const nativeText = useNativeState(initialValue);
   const [text, setText] = useState(initialValue);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Draft state is initialised from `initialValue` on mount. The parent
-  // remounts this component on each open by gating the render with `open`,
-  // which gives a fresh draft without a reset effect.
-
+  // Draft is initialised from initialValue on mount. The parent remounts
+  // on each open, so a fresh draft comes for free.
   const dirty = text.trim() !== initialValue.trim();
 
   const onCancel = () => {
@@ -143,8 +126,7 @@ export function EditorModal({
               }}
               modifiers={[fillMaxWidth()]}
               colors={{
-                // Transparent so the dialog surface shows through; only
-                // the bottom indicator line stays visible.
+                // Transparent so the dialog surface shows through; only the bottom indicator line stays visible.
                 focusedContainerColor: "transparent",
                 unfocusedContainerColor: "transparent",
                 disabledContainerColor: "transparent",

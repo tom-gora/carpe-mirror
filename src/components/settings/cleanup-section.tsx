@@ -29,15 +29,11 @@ const LABELS: Record<number, string> = {
   365: "365 days",
 };
 
-/** Dragging across the range otherwise fires one write per position. */
+// Dragging across the range otherwise fires one write per position.
 const COMMIT_DEBOUNCE_MS = 1_000;
 
-/**
- * Fallback for Compose's slider, which sometimes moves the thumb without
- * firing `onValueChange` on JS. Longer than the commit debounce so a normal
- * drag is handled by the debounce; this only catches the case where JS
- * never heard anything.
- */
+// Fallback for Compose moving the thumb without firing onValueChange.
+// Longer than COMMIT_DEBOUNCE_MS so a normal drag hits the debounce path.
 const RECONCILE_AFTER_MS = 1_500;
 
 export function CleanupSection() {
@@ -48,27 +44,16 @@ export function CleanupSection() {
     DEFAULT_CLEANUP_SETTINGS,
   );
 
-  /**
-   * The interval the slider is showing.
-   *
-   * While cleanup is off this is a draft — it changes what the user sees but
-   * writes nothing. While on it is the stored value.
-   */
+  /** Slider value. Draft while cleanup is off (writes nothing); stored value while on. */
   const [draftStep, setDraftStep] = useState(2);
 
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /**
-   * The last raw value the native slider reported.
-   *
-   * Compose's `onValueChange` sometimes doesn't fire even though the thumb
-   * moves. Tracking the raw value here, even when `onSlide` decides not to
-   * act, gives the fallback timer and the lift handler a source of truth.
-   */
+  /** Last raw value the native slider reported. Source of truth when Compose moves the thumb without firing onValueChange. */
   const lastTouchedRef = useRef<number | null>(null);
 
-  /** Set while the user is choosing a range, so a remote change can't snap the slider. */
+  /** True while the user is choosing a range — remote changes don't snap the slider while it's set. */
   const draftingRef = useRef(false);
 
   useEffect(() => {
@@ -86,7 +71,7 @@ export function CleanupSection() {
     };
   }, []);
 
-  /** The stored value always follows a remote change; the slider only follows it when the user is not drafting. */
+  /** Stored value always follows a remote change; the slider only follows it when the user isn't drafting. */
   const applySettings = useCallback((next: CleanupSettings) => {
     setSettings(next);
 
@@ -149,8 +134,7 @@ export function CleanupSection() {
 
   const onToggle = useCallback(
     (enabled: boolean) => {
-      // The toggle supersedes a pending slider commit: it writes the whole
-      // setting, draft included.
+      // The toggle supersedes a pending slider commit and writes everything.
       if (commitTimer.current) {
         clearTimeout(commitTimer.current);
         commitTimer.current = null;
@@ -171,12 +155,7 @@ export function CleanupSection() {
     [interval, save, settings],
   );
 
-  /**
-   * Resets the fallback timer. If the slider's value diverges from what JS
-   * recorded, adopt the touched value and commit.
-   *
-   * Workaround for Compose moving the thumb without firing `onValueChange`.
-   */
+  /** Resets the fallback timer; if JS recorded no value, adopt the touched one. */
   const scheduleReconcile = useCallback(() => {
     clearTimeout(reconcileTimer.current as ReturnType<typeof setTimeout> | null);
     const handle = setTimeout(() => {
@@ -197,8 +176,6 @@ export function CleanupSection() {
 
   const onSlide = useCallback(
     (raw: number) => {
-      // Record the raw value first so the reconcile path sees it even if
-      // the rest of this function decides not to act.
       lastTouchedRef.current = raw;
 
       // The native slider reports a float — even with discrete steps it can
@@ -222,8 +199,8 @@ export function CleanupSection() {
   const onSlideFinished = useCallback(() => {
     draftingRef.current = false;
 
-    // Compose sometimes moves the thumb without telling JS — adopt the last
-    // touched value so the slider reflects what the user actually chose.
+    // Adopt the touched value in case Compose moved the thumb without
+    // telling JS.
     const touched = lastTouchedRef.current;
     if (touched !== null) {
       const next = Math.round(touched);
@@ -240,7 +217,7 @@ export function CleanupSection() {
     }
   }, [draftStep, interval, save, settings]);
 
-  /** Off-state colours with the slider still interactive (see slider-colors). */
+  /** Off-state colours while the slider stays interactive. See slider-colors.ts. */
   const sliderColors = useMemo(
     () =>
       settings.cleanupEnabled
@@ -283,12 +260,9 @@ export function CleanupSection() {
               onValueChangeFinished={onSlideFinished}
               min={0}
               max={CLEANUP_INTERVALS.length - 1}
-              /*
-               * `steps` counts the intervals between the endpoints, not the
-               * positions. Six positions therefore span five intervals. One
-               * more would make the slider snap to seven positions, three of
-               * which land between the intervals and index past the array.
-               */
+              // steps counts intervals, not positions. Six positions span
+              // five intervals; one more would snap to seven positions and
+              // three would land between intervals, indexing past the array.
               steps={CLEANUP_INTERVALS.length - 2}
               colors={sliderColors}
               modifiers={[fillMaxWidth()]}
@@ -322,9 +296,6 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontWeight: "500",
-  },
-  rowSummary: {
-    fontSize: 13,
   },
   switchHost: {
     width: 56,

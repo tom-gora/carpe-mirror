@@ -1,13 +1,4 @@
-/**
- * A single row in a note list — the timestamp on the left, the body on the
- * right.
- *
- * Used by both the Home screen (newest at the bottom) and the Read screen
- * (oldest at the top); only the order differs.
- *
- * The timestamp column has a fixed width so two rows' bodies line up
- * regardless of how many digits the timestamp has.
- */
+/** Single note row. The timestamp column is fixed-width so bodies line up across rows. */
 
 import { StyleSheet, Text, View } from 'react-native';
 

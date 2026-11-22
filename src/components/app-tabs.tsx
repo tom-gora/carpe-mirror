@@ -2,15 +2,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 
 import { useTheme } from '@/hooks/use-theme';
 
-/**
- * The bottom tab bar.
- *
- * Three tabs: Write, Read, Settings. The icons are rendered to template PNGs
- * at three densities so the tab bar can tint them with the theme.
- *
- * The `name` of the first tab stays `"index"` because the Write screen's
- * route file is still `index.tsx` — the rename is purely a label change.
- */
+/** Bottom tab bar: Write / Read / Settings. First route is "index" because the file is still index.tsx. */
 export default function AppTabs() {
   const colors = useTheme();
 

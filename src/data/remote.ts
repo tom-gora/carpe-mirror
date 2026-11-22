@@ -30,13 +30,7 @@ export function defaultApiUrl(): string {
 
 let resolvedUrl: string | null = null;
 
-/**
- * The server this client talks to: the local override if there is one,
- * otherwise the URL baked in at build time.
- *
- * Cached, because it is read on every request. The cache is dropped when
- * the override changes.
- */
+/** Local override or baked-in build URL. Cached; forgetApiUrl() drops the cache. */
 export async function apiUrl(): Promise<string> {
   if (resolvedUrl !== null) return resolvedUrl;
   resolvedUrl = (await getServerUrl()) ?? defaultApiUrl();
@@ -48,7 +42,7 @@ export function forgetApiUrl(): void {
   resolvedUrl = null;
 }
 
-/** The WebSocket URL for the server's event stream, or '' when there is no server. */
+/** WebSocket URL for the server's event stream, or '' when no server is configured. */
 export async function eventsUrl(): Promise<string> {
   const base = await apiUrl();
   // A relative URL makes the WebSocket constructor throw, which takes the
@@ -244,15 +238,7 @@ export async function deleteNoteFrom(base: string, id: string): Promise<boolean>
   }
 }
 
-/**
- * Checks that a candidate URL answers.
- *
- * The request goes to the candidate directly, not through the currently
- * configured server: the candidate is usually a different machine, and the
- * current server may not be reachable at all.
- *
- * Throws with a message naming the candidate when it cannot be reached.
- */
+/** Hits `{candidate}/health` directly (not through the configured server) to confirm a candidate answers. Throws with the candidate name on failure. */
 export async function verifyConnection(candidate: string): Promise<void> {
   const health = `${candidate.replace(/\/+$/, '')}/health`;
 
