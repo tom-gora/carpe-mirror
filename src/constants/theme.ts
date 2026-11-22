@@ -1,8 +1,6 @@
 // Material 3 palette on Android 12+ (so the app picks up the wallpaper
 // colours); static fallback on older Android / web.
 
-import { Platform } from 'react-native';
-
 export type ThemeColors = {
   text: string;
   background: string;
@@ -152,26 +150,12 @@ export const BrandSpace = {
   bottom: 8,
 } as const;
 
-export const Fonts = Platform.select({
-  ios: {
-    sans: 'system-ui',
-    serif: 'ui-serif',
-    rounded: 'ui-rounded',
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+export const Fonts = {
+  sans: 'normal',
+  serif: 'serif',
+  rounded: 'normal',
+  mono: 'monospace',
+} as const;
 
 export const Spacing = {
   half: 2,
@@ -183,5 +167,5 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+export const BottomTabInset = 80;
 export const MaxContentWidth = 800;

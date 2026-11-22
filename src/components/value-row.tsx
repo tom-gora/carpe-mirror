@@ -1,6 +1,6 @@
 /** Tap-to-edit settings row. Owns its subtitle in section-header style so the parent doesn't add one. */
 
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
@@ -25,10 +25,7 @@ export function ValueRow({ subtitle, value, placeholder, onPress }: ValueRowProp
     <Pressable
       onPress={onPress}
       android_ripple={{ color: theme.backgroundElement }}
-      style={({ pressed }) => [
-        styles.wrap,
-        pressed && Platform.OS === "ios" && { backgroundColor: theme.backgroundElement },
-      ]}
+      style={styles.wrap}
     >
       <View style={styles.row}>
         <View style={styles.text}>
