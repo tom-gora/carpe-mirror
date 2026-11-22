@@ -235,7 +235,13 @@ export default function HomeScreen() {
           />
 
           <View style={styles.controlsRow}>
-            {speechToNote && <SpeechRecorder />}
+            {speechToNote && (
+              <SpeechRecorder
+                onTranscript={(text) =>
+                  setDraft((prev) => (prev ? `${prev} ${text}` : text))
+                }
+              />
+            )}
             <ComposerButtons
               onAdd={onAdd}
               onClear={onClear}

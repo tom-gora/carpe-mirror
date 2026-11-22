@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@appcitor/react-native-voice-to-text": "^0.3.2",
     "@elik56a/react-native-pickers": "^1.0.0",
     "@expo/ui": "~58.0.28",
-    "@simform_solutions/react-native-audio-waveform": "^2.1.6",
     "expo": "~58.0.25",
     "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
