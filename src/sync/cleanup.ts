@@ -1,6 +1,6 @@
 // simple logger for all custom logic without filtering logcat
 import { debug, debugEnabled } from "@/data/debug";
-import { localDate, localZone } from "@/data/local-time";
+import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/local-time";
 import { deleteMarkedBefore, markNotesOlderThan } from "@/data/notes";
 import { withOperationLock } from "@/data/operation-lock";
 import {
@@ -45,8 +45,8 @@ export function localPreviousMidnight(now: Date): number {
 export async function isCleanupDue(now: Date = new Date()): Promise<boolean> {
   const lastRun = await getCleanupLastRunDate();
   const lastZone = await getCleanupLastRunZone();
-  const today = localDate(now);
-  const zone = localZone(now);
+  const today = getDeviceLocalDate(now);
+  const zone = getDeviceTimeZone(now);
 
   debug("cleanup", "due check", { lastRun, lastZone, today, zone });
 
@@ -67,11 +67,11 @@ export async function isCleanupDue(now: Date = new Date()): Promise<boolean> {
 
 async function cleanupNow(now: Date): Promise<CleanupResult> {
   const settings = await getCleanupSettings();
-  const today = localDate(now);
+  const today = getDeviceLocalDate(now);
 
   debug("cleanup", "running", {
     today,
-    zone: localZone(now),
+    zone: getDeviceTimeZone(now),
     enabled: settings.cleanupEnabled,
     intervalDays: settings.cleanupIntervalDays,
     cutoff: new Date(
@@ -90,7 +90,7 @@ async function cleanupNow(now: Date): Promise<CleanupResult> {
 
   removed = await deleteMarkedBefore(localPreviousMidnight(now));
   await setCleanupLastRunDate(today);
-  await setCleanupLastRunZone(localZone(now));
+  await setCleanupLastRunZone(getDeviceTimeZone(now));
 
   debug("cleanup", "finished", { marked, removed });
   return { ran: true, changed: marked > 0 || removed > 0, marked, removed };

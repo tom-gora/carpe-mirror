@@ -1,12 +1,14 @@
-import * as SQLite from 'expo-sqlite';
+// wrapping expo provided sqlite driver
+import * as SQLite from "expo-sqlite";
 
-import { localDate, localZone } from '@/data/local-time';
+import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/local-time";
 import {
   CLEANUP_LAST_RUN_KEY,
   CLEANUP_LAST_ZONE_KEY,
-} from '@/data/settings-keys';
+} from "@/constants/settings-keys";
 
-const DATABASE_NAME = 'carpe.db';
+// constants definitions of query strings, no orm dependency
+const DATABASE_NAME = "carpe.db";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS notes (
@@ -31,7 +33,7 @@ const MIGRATIONS = [
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-/** Opens the database once per app run. */
+// open the db connection
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
@@ -45,23 +47,23 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
-/** Applies migrations that may already be present. */
+// apply migrations
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   for (const statement of MIGRATIONS) {
     try {
       await db.runAsync(statement);
     } catch {
-      // Already applied.
+      // nop
     }
   }
 }
 
-// Seeds today as last cleanup run on a fresh DB so the first sweep doesn't
-// fire immediately. Zone is written alongside the date because the due check
-// treats a zone mismatch as "due".
+// seeds settings values for distributed synced schedule cleanup on first run with defaults
+// of today, so we get no errors, or try to run dumb cleanup on empty db
+// (the app thinks last cleanup just run tofday so next schedule is on next midnight)
 async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ value: string }>(
-    'SELECT value FROM settings WHERE key = ?',
+    "SELECT value FROM settings WHERE key = ?",
     CLEANUP_LAST_RUN_KEY,
   );
   if (row?.value) return;
@@ -71,19 +73,20 @@ async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
     `INSERT INTO settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     CLEANUP_LAST_RUN_KEY,
-    localDate(now),
+    getDeviceLocalDate(now),
   );
   await db.runAsync(
     `INSERT INTO settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     CLEANUP_LAST_ZONE_KEY,
-    localZone(now),
+    getDeviceTimeZone(now),
   );
 }
 
 let dbSync: SQLite.SQLiteDatabase | null = null;
 
-/** Synchronous accessor for the theme preference, which would otherwise flash the wrong colours on startup. */
+// get theme at startup in a blocking manner, so in case configured theme is different than
+// device default, so that the wrong theme does not flash briefly
 export function getDbSync(): SQLite.SQLiteDatabase {
   if (!dbSync) {
     dbSync = SQLite.openDatabaseSync(DATABASE_NAME);
@@ -92,7 +95,7 @@ export function getDbSync(): SQLite.SQLiteDatabase {
       try {
         dbSync.runSync(statement);
       } catch {
-        // Already applied.
+        // nop
       }
     }
   }

@@ -1,6 +1,6 @@
-import * as Crypto from 'expo-crypto';
+import * as Crypto from "expo-crypto";
 
-import { getDb } from '@/db/db';
+import { getDb } from "@/db/db";
 
 export type Note = {
   id: string;
@@ -11,17 +11,28 @@ export type Note = {
   markedForCleanupAt: number | null;
 };
 
-/** Bounds of the device-local day. Plain epoch ms, no timezone maths in the DB. */
-export function localDayBounds(now: Date = new Date()): { from: number; to: number } {
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+// local today bounds as unix timestamps
+export function localDayBounds(now: Date = new Date()): {
+  from: number;
+  to: number;
+} {
+  const from = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const to = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+  ).getTime();
   return { from, to };
 }
 
-/** Notes for one local day, oldest first. Live + not-yet-cleaned-up. */
+// query db for notes from specific day - no orm
 export async function listNotesForDay(
   from: number,
-  to: number
+  to: number,
 ): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
@@ -32,28 +43,26 @@ export async function listNotesForDay(
         AND marked_for_cleanup_at IS NULL
       ORDER BY ts ASC, id ASC`,
     from,
-    to
+    to,
   );
 }
 
+// type def of a day associated with a note obj
 export type NoteDay = {
-  /** 'YYYY-MM-DD' */
-  key: string;
-  /** Local midnight of the day. */
+  key: string; // formatted
   from: number;
-  /** Local midnight of the next day. */
   to: number;
   count: number;
 };
 
-/** Every local day with at least one note, newest first. Computed in JS — SQLite has no timezone-aware date grouping. */
+// query db to get only days that HAVE notes written
 export async function listDaysWithNotes(): Promise<NoteDay[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ ts: number }>(
     `SELECT ts
        FROM notes
       WHERE deleted = 0 AND marked_for_cleanup_at IS NULL
-      ORDER BY ts ASC`
+      ORDER BY ts ASC`,
   );
 
   const days = new Map<string, NoteDay>();
@@ -68,8 +77,16 @@ export async function listDaysWithNotes(): Promise<NoteDay[]> {
     }
     days.set(key, {
       key,
-      from: new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(),
-      to: new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime(),
+      from: new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate(),
+      ).getTime(),
+      to: new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate() + 1,
+      ).getTime(),
       count: 1,
     });
   }
@@ -77,24 +94,26 @@ export async function listDaysWithNotes(): Promise<NoteDay[]> {
   return [...days.values()].sort((a, b) => b.from - a.from);
 }
 
-export type DaySpan = {
+export type DaysRange = {
   newest: string;
   oldest: string;
 };
 
-/** The span of a list of days, or null when there are none. */
-export function daySpanOf(days: NoteDay[]): DaySpan | null {
+// construct range the notes are spanning from to
+export function getDaysRange(days: NoteDay[]): DaysRange | null {
   if (days.length === 0) return null;
   return { newest: days[0].key, oldest: days[days.length - 1].key };
 }
 
+// format day key to predefined string
 export function dayKey(date: Date): string {
-  const yyyy = String(date.getFullYear()).padStart(4, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
+  const yyyy = String(date.getFullYear()).padStart(4, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
 }
 
+// query DB to do insertion of a note return valid note object on success
 export async function addNote(body: string): Promise<Note> {
   const db = await getDb();
   const note: Note = {
@@ -110,13 +129,13 @@ export async function addNote(body: string): Promise<Note> {
     `INSERT INTO notes (id, ts, body, synced, deleted) VALUES (?, ?, ?, 0, 0)`,
     note.id,
     note.ts,
-    note.body
+    note.body,
   );
 
   return note;
 }
 
-/** Merges server notes without restoring rows marked for cleanup. */
+// merge notes from server to local rows without restoring those marked for deletion
 export async function upsertNotes(notes: Note[]): Promise<void> {
   if (notes.length === 0) return;
   const db = await getDb();
@@ -134,11 +153,12 @@ export async function upsertNotes(notes: Note[]): Promise<void> {
       note.id,
       note.ts,
       note.body,
-      note.deleted
+      note.deleted,
     );
   }
 }
 
+// for soft-deletion even though not ended up building it in
 export async function markDeleted(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDb();
@@ -146,33 +166,33 @@ export async function markDeleted(ids: string[]): Promise<void> {
   for (const id of ids) {
     await db.runAsync(
       `UPDATE notes SET deleted = 1, synced = 1 WHERE id = ?`,
-      id
+      id,
     );
   }
 }
 
-/** Local rows the server has not accepted yet. The `deleted` flag tells live from tombstoned. */
+// get still unsynced (respects built in soft-deletion I did not end up using)
 export async function listUnsyncedNotes(): Promise<Note[]> {
   const db = await getDb();
   return db.getAllAsync<Note>(
     `SELECT id, ts, body, synced, deleted, marked_for_cleanup_at AS markedForCleanupAt
        FROM notes
       WHERE synced = 0 AND marked_for_cleanup_at IS NULL
-      ORDER BY ts ASC, id ASC`
+      ORDER BY ts ASC, id ASC`,
   );
 }
 
-/** Marks notes as accepted by the server. */
+// when synced toggle the synced flag in local db
 export async function markSynced(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDb();
 
   for (const id of ids) {
-    await db.runAsync('UPDATE notes SET synced = 1 WHERE id = ?', id);
+    await db.runAsync("UPDATE notes SET synced = 1 WHERE id = ?", id);
   }
 }
 
-/** Marks every note older than the cutoff for cleanup. */
+// soft-deletes / marks for deletion during the cleanup cycle
 export async function markNotesOlderThan(cutoff: number): Promise<number> {
   const db = await getDb();
   const result = await db.runAsync(
@@ -185,18 +205,18 @@ export async function markNotesOlderThan(cutoff: number): Promise<number> {
   return result.changes;
 }
 
-/** Permanently removes notes marked before the given time. */
+// hard deleted at the end of the cleanup cycle
 export async function deleteMarkedBefore(before: number): Promise<number> {
   const db = await getDb();
   const result = await db.runAsync(
-    'DELETE FROM notes WHERE marked_for_cleanup_at IS NOT NULL AND marked_for_cleanup_at < ?',
+    "DELETE FROM notes WHERE marked_for_cleanup_at IS NOT NULL AND marked_for_cleanup_at < ?",
     before,
   );
   return result.changes;
 }
 
-/** Hard wipe of every note row, live and deleted. Used when swapping the server. */
+// clear local notes storage ( when chanigng urls of server instances to prevent cross-mixing synced data)
 export async function clearAllNotes(): Promise<void> {
   const db = await getDb();
-  await db.runAsync('DELETE FROM notes');
+  await db.runAsync("DELETE FROM notes");
 }

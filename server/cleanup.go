@@ -226,6 +226,7 @@ func runStartupCleanup(store *Store, now time.Time) {
 	}
 	time.Sleep(cleanupSettleDelay)
 }
+
 func parseCleanupSettings(body []byte) (CleanupSettings, error) {
 	settings := CleanupSettings{}
 	if err := json.Unmarshal(body, &settings); err != nil {

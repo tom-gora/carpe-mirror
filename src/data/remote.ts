@@ -46,8 +46,7 @@ export function forgetApiUrl(): void {
 /** WebSocket URL for the server's event stream, or '' when no server is configured. */
 export async function eventsUrl(): Promise<string> {
   const base = await apiUrl();
-  // A relative URL makes the WebSocket constructor throw, which takes the
-  // whole app down rather than just failing to connect.
+  // veeeeery basic validation working for my vps. must be https protocol and replace to "ws"
   if (!/^https?:\/\//.test(base)) return "";
   return base.replace(/^http/, "ws") + "/events";
 }
