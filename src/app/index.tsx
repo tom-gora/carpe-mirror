@@ -62,7 +62,7 @@ export default function WriteScreen() {
   const { shakeToClear } = useShakeToClear();
   const { speechToNote } = useSpeechToNote();
 
-  // in memory store grabbed notes and current draft text
+  // reactive state - in memory store grabbed notes and current draft text
   const [notes, setNotes] = useState<Note[]>([]);
   const [draft, setDraft] = useState("");
 
@@ -125,6 +125,9 @@ export default function WriteScreen() {
     };
   }, [shakeToClear]);
 
+  // Side effects for list of notes:
+  //
+  // get todays notes on first mount and set to get them rendered
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -138,6 +141,7 @@ export default function WriteScreen() {
     };
   }, []);
 
+  //  when sync provider notifies  through  onChanged then refresh
   useEffect(
     () =>
       onChanged(() => {
@@ -146,10 +150,13 @@ export default function WriteScreen() {
     [onChanged, refresh],
   );
 
+  // when note added
   const onAdd = useCallback(async () => {
     const body = draft.trim();
     if (body.length === 0) return;
 
+    // in order:
+    // add to db, print log, reset input field string, async refresh list and call sync
     const note = await addNote(body);
     debug("write", "note added", { id: note.id, ts: note.ts });
     setDraft("");
@@ -168,7 +175,6 @@ export default function WriteScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      {/* On iOS this pads by keyboard height; on Android adjustResize handles it. */}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior="padding"
@@ -197,7 +203,9 @@ export default function WriteScreen() {
           </View>
         </View>
 
-        {/* `inverted` flips oldest-first so the newest note lands just above the input. */}
+        {
+          // Inverted so new notes appear on the bottom directly over the input building like a reverse tower */
+        }
         <View style={styles.flex}>
           <FlatList
             style={styles.flex}
@@ -217,6 +225,7 @@ export default function WriteScreen() {
             styles.composer,
             {
               borderTopColor: theme.backgroundElement,
+              // if keybouard up offset a bit up to show buttons etc + some "breathing space"
               paddingBottom:
                 (isKeyboardVisible ? 0 : insets.bottom) + Spacing.two,
             },
@@ -239,6 +248,7 @@ export default function WriteScreen() {
 
           <View style={styles.controlsRow}>
             {speechToNote && (
+              // as per library provided callback, when we receive transcript push it into the input field
               <SpeechRecorder
                 onTranscript={(text) =>
                   setDraft((prev) => (prev ? `${prev} ${text}` : text))
@@ -253,11 +263,15 @@ export default function WriteScreen() {
             />
           </View>
 
-          {shakeToClear && (
-            <ThemedText themeColor="textSecondary" style={styles.shakeHint}>
-              Shake to clear 🫨
-            </ThemedText>
-          )}
+          {
+            // BRAINROT: I used one emoji to disturb the calm interface intentionally.
+            // The user is meant to be shaken by the feature themselves ;)
+            shakeToClear && (
+              <ThemedText themeColor="textSecondary" style={styles.shakeHint}>
+                Shake to clear 🫨
+              </ThemedText>
+            )
+          }
         </View>
       </KeyboardAvoidingView>
     </ThemedView>
