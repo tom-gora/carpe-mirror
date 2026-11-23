@@ -1,6 +1,13 @@
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+// 3rd party lib see @ _layout.tsx
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+// own components and modules:
 import { HeaderVignette } from "@/components/header-vignette";
 import { CleanupSection } from "@/components/settings/cleanup-section";
 import { ServerSection } from "@/components/settings/server-section";
@@ -10,20 +17,31 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, BrandSpace, Spacing } from "@/constants/theme";
 import { SETTINGS_HEADER_HEIGHT } from "@/constants/layout";
-import { LAYER_HEADER } from "@/constants/layers";
+import { LAYER_HEADER_ZINDEX } from "@/constants/layers";
 import { Typography } from "@/constants/typography";
+// dynamic theme getter hook
 import { useTheme } from "@/hooks/use-theme";
 
-/** Settings. Android-style sections; title in a fixed bar so the list scrolls under it. */
+// settings. Sections laid out with fixed header + group below
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
 
+  // sum up safe areas + brand spacing + the title bar height to push group view down
+  // + some extra to surely avoid the fading vignette box
   const headerHeight =
-    insets.top + BrandSpace.top + BrandSpace.bottom + SETTINGS_HEADER_HEIGHT;
+    insets.top +
+    BrandSpace.top +
+    BrandSpace.bottom +
+    SETTINGS_HEADER_HEIGHT +
+    Spacing.three;
 
   return (
     <ThemedView style={styles.container}>
+      {
+        // KAV just in case the url input needs it but should not since migrating to Alert instead of in place input
+        // not sure if alert avoids KB by default but it works like that so stays
+      }
       <KeyboardAvoidingView
         style={styles.container}
         behavior="padding"
@@ -35,7 +53,7 @@ export default function SettingsScreen() {
             styles.content,
             {
               paddingTop: headerHeight,
-              // BottomTabInset stops the last row from sliding under the tabs.
+              // prevent settings group from hiding behind tabs
               paddingBottom: BottomTabInset + Spacing.four,
             },
           ]}
@@ -66,14 +84,16 @@ export default function SettingsScreen() {
             <CleanupSection />
           </View>
 
-          {/* The Server row labels itself in section-header style — no separate header above it. */}
+          <ThemedText themeColor="primary" style={styles.sectionHeader}>
+            Server URL
+          </ThemedText>
+
           <View style={styles.group}>
             <ServerSection />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Fixed bar above the list. Carries the screen title. */}
       <View
         style={[
           styles.header,
@@ -105,9 +125,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    justifyContent: "center",
+    justifyContent: "top",
     paddingHorizontal: Spacing.three,
-    zIndex: LAYER_HEADER,
+    zIndex: LAYER_HEADER_ZINDEX,
   },
   title: {
     ...Typography.title,

@@ -1,6 +1,4 @@
-// Material 3 palette on Android 12+ (so the app picks up the wallpaper
-// colours); static fallback on older Android / web.
-
+// material you palette for modern android types defs and default fallback in case
 export type ThemeColors = {
   text: string;
   background: string;
@@ -47,6 +45,7 @@ export const FallbackColors: Record<"light" | "dark", ThemeColors> = {
   },
 };
 
+//  map and return typed object with colors grabbed from device
 export function fromMaterialColors(material: {
   onSurface: string;
   background: string;
@@ -79,11 +78,12 @@ export function fromMaterialColors(material: {
 
 export type ThemeColor = keyof ThemeColors;
 
-// Material 3 draws a disabled control in `onSurface` at one of these alphas.
+// material design disabled opacity values
+// ciurrent material docs declare a ton of values depending on state but for my simple
+// implementation just used 2 as grabbed from what angular implementation and docs uses:
+// https://material.angular.dev/components/button/styling
 export const DisabledOpacity = {
-  /** The thumb, and the filled part of the track. */
   strong: 0.38,
-  /** The unfilled part of the track. */
   weak: 0.12,
 } as const;
 export function withOpacity(
@@ -107,6 +107,7 @@ export function withOpacity(
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+// helper to normalize and validate hex color values and strip hash
 function parseHex(
   color: string,
 ): { rgb: [number, number, number]; alpha: number } | null {
@@ -136,7 +137,7 @@ function parseHex(
   return null;
 }
 
-/** Formats a channel as two hex digits. */
+// helper for converting rgb values to hex value
 function toHex(channel: number): string {
   return channel.toString(16).padStart(2, "0");
 }

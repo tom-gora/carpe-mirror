@@ -8,8 +8,8 @@ import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
 export type ValueRowProps = {
-  /** Short label shown in the section-header style, e.g. "Server URL". */
-  subtitle: string;
+  /** Optional short label shown in the section-header style above the value. */
+  subtitle?: string;
   /** Current value, or null when nothing is set yet. */
   value: string | null;
   /** Shown in place of the value when it is null. */
@@ -29,9 +29,11 @@ export function ValueRow({ subtitle, value, placeholder, onPress }: ValueRowProp
     >
       <View style={styles.row}>
         <View style={styles.text}>
-          <ThemedText themeColor="primary" style={styles.subtitle}>
-            {subtitle}
-          </ThemedText>
+          {subtitle !== undefined && (
+            <ThemedText themeColor="primary" style={styles.subtitle}>
+              {subtitle}
+            </ThemedText>
+          )}
           <ThemedText
             numberOfLines={1}
             ellipsizeMode="tail"

@@ -3,11 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EditorModal } from "@/components/editor-modal";
 import { ValueRow } from "@/components/value-row";
 import { clearAllNotes } from "@/data/notes";
-import {
-  defaultApiUrl,
-  forgetApiUrl,
-  verifyConnection,
-} from "@/data/remote";
+import { defaultApiUrl, forgetApiUrl, verifyConnection } from "@/data/remote";
 import {
   clearSyncBookkeeping,
   getServerUrl,
@@ -49,7 +45,6 @@ export function ServerSection() {
   return (
     <>
       <ValueRow
-        subtitle="Server URL"
         value={display === "" ? null : display}
         placeholder="Not set"
         onPress={() => setOpen(true)}

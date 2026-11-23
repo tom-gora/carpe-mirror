@@ -1,9 +1,4 @@
-/**
- * The app's typographic scale.
- *
- * `title` is a screen heading; `headline` is a date with a sub-line directly
- * under it, so its tighter line height keeps the two together.
- */
+// simple fonts sizing and scaling config for consistency
 export const Typography = {
   display: { fontSize: 48, lineHeight: 52 },
   title: { fontSize: 32, lineHeight: 40 },
