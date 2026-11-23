@@ -7,6 +7,7 @@ import { ThemedText } from "@/components/themed-text";
 import { useThemeContext } from "@/components/theme-provider";
 import { useSync } from "@/components/sync-provider";
 import { Spacing } from "@/constants/theme";
+// simple logger for all custom logic without filtering logcat
 import { debug } from "@/data/debug";
 import { putSettings } from "@/data/remote";
 import {
@@ -157,7 +158,9 @@ export function CleanupSection() {
 
   /** Resets the fallback timer; if JS recorded no value, adopt the touched one. */
   const scheduleReconcile = useCallback(() => {
-    clearTimeout(reconcileTimer.current as ReturnType<typeof setTimeout> | null);
+    clearTimeout(
+      reconcileTimer.current as ReturnType<typeof setTimeout> | null,
+    );
     const handle = setTimeout(() => {
       const touched = lastTouchedRef.current;
       if (touched === null) return;

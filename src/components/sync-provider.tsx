@@ -5,24 +5,22 @@ import {
   useEffect,
   useRef,
   type ReactNode,
-} from 'react';
-import { AppState } from 'react-native';
+} from "react";
+import { AppState } from "react-native";
 
-import { debug } from '@/data/debug';
-import { createEventsClient } from '@/data/events';
-import { isOwnNoteEvent, isOwnSettingsEvent } from '@/data/own-poke';
-import { setCleanupSettings, type CleanupSettings } from '@/data/settings';
-import {
-  checkDayList,
-  sync as runSync,
-} from '@/data/sync';
-import { scheduleCleanup } from '@/sync/cleanup';
+// simple logger for all custom logic without filtering logcat
+import { debug } from "@/data/debug";
+import { createEventsClient } from "@/data/events";
+import { isOwnNoteEvent, isOwnSettingsEvent } from "@/data/own-poke";
+import { setCleanupSettings, type CleanupSettings } from "@/data/settings";
+import { checkDayList, sync as runSync } from "@/data/sync";
+import { scheduleCleanup } from "@/sync/cleanup";
 
 type SyncContextValue = {
   syncNow: () => void;
   onChanged: (listener: () => void) => () => void;
   onSettingsChanged: (
-    listener: (settings: CleanupSettings) => void
+    listener: (settings: CleanupSettings) => void,
   ) => () => void;
   /** Read screen sets this while focused; gates the day-list check. */
   setWantsDayCheck: (wants: boolean) => void;
@@ -81,15 +79,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const events = createEventsClient(
       () => {
-        debug('sync', 'trigger: websocket connected');
+        debug("sync", "trigger: websocket connected");
         syncNowRef.current();
       },
       (writeId: string) => {
         if (isOwnNoteEvent(writeId)) {
-          debug('sync', 'poke was our own write, ignoring');
+          debug("sync", "poke was our own write, ignoring");
           return;
         }
-        debug('sync', 'trigger: server says notes changed');
+        debug("sync", "trigger: server says notes changed");
         syncNowRef.current();
 
         if (dayCheckWantedRef.current) {
@@ -108,22 +106,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       // touching the slider must never trigger a sweep.
       (settings: CleanupSettings, writeId: string) => {
         if (isOwnSettingsEvent(writeId)) {
-          debug('sync', 'settings change was our own write, ignoring');
+          debug("sync", "settings change was our own write, ignoring");
           return;
         }
 
-        debug('sync', 'trigger: server says settings changed', settings);
+        debug("sync", "trigger: server says settings changed", settings);
         void setCleanupSettings(settings).then(() => {
           notifySettings(settings);
         });
-      }
+      },
     );
 
     events.start();
 
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        debug('sync', 'trigger: app foregrounded');
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        debug("sync", "trigger: app foregrounded");
         // sync() runs cleanup before pulling, so a cleanup that came due
         // while backgrounded is handled in the same pass.
         syncNowRef.current();
@@ -142,8 +140,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // App start: full sweep to repopulate the cache from the server.
   useEffect(() => {
-    debug('sync', 'trigger: app start');
-    void runSync('all').then((result) => {
+    debug("sync", "trigger: app start");
+    void runSync("all").then((result) => {
       if (result.changed) {
         notify();
       }

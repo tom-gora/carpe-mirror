@@ -1,14 +1,15 @@
-import { debug, debugEnabled } from '@/data/debug';
-import { localDate, localZone } from '@/data/local-time';
-import { deleteMarkedBefore, markNotesOlderThan } from '@/data/notes';
-import { withOperationLock } from '@/data/operation-lock';
+// simple logger for all custom logic without filtering logcat
+import { debug, debugEnabled } from "@/data/debug";
+import { localDate, localZone } from "@/data/local-time";
+import { deleteMarkedBefore, markNotesOlderThan } from "@/data/notes";
+import { withOperationLock } from "@/data/operation-lock";
 import {
   getCleanupLastRunDate,
   getCleanupLastRunZone,
   getCleanupSettings,
   setCleanupLastRunDate,
   setCleanupLastRunZone,
-} from '@/data/settings';
+} from "@/data/settings";
 
 export const CLEANUP_SETTLE_MS = 500;
 
@@ -47,15 +48,15 @@ export async function isCleanupDue(now: Date = new Date()): Promise<boolean> {
   const today = localDate(now);
   const zone = localZone(now);
 
-  debug('cleanup', 'due check', { lastRun, lastZone, today, zone });
+  debug("cleanup", "due check", { lastRun, lastZone, today, zone });
 
   if (debugEnabled) {
-    debug('cleanup', 'test mode: always due');
+    debug("cleanup", "test mode: always due");
     return true;
   }
 
   if (!lastRun) {
-    debug('cleanup', 'no recorded run, not due');
+    debug("cleanup", "no recorded run, not due");
     return false;
   }
 
@@ -68,12 +69,14 @@ async function cleanupNow(now: Date): Promise<CleanupResult> {
   const settings = await getCleanupSettings();
   const today = localDate(now);
 
-  debug('cleanup', 'running', {
+  debug("cleanup", "running", {
     today,
     zone: localZone(now),
     enabled: settings.cleanupEnabled,
     intervalDays: settings.cleanupIntervalDays,
-    cutoff: new Date(localCutoff(now, settings.cleanupIntervalDays)).toISOString(),
+    cutoff: new Date(
+      localCutoff(now, settings.cleanupIntervalDays),
+    ).toISOString(),
   });
 
   let marked = 0;
@@ -89,7 +92,7 @@ async function cleanupNow(now: Date): Promise<CleanupResult> {
   await setCleanupLastRunDate(today);
   await setCleanupLastRunZone(localZone(now));
 
-  debug('cleanup', 'finished', { marked, removed });
+  debug("cleanup", "finished", { marked, removed });
   return { ran: true, changed: marked > 0 || removed > 0, marked, removed };
 }
 
@@ -97,7 +100,7 @@ export async function performCleanup(
   now: Date = new Date(),
 ): Promise<CleanupResult> {
   if (!(await isCleanupDue(now))) {
-    debug('cleanup', 'not due');
+    debug("cleanup", "not due");
     return { ran: false, changed: false, marked: 0, removed: 0 };
   }
 
@@ -124,11 +127,14 @@ export function scheduleCleanup(onChanged?: () => void): () => void {
         if (result.changed) onChanged?.();
       })
       .catch((error) => {
-        debug('cleanup', 'cleanup failed', { error: String(error) });
+        debug("cleanup", "cleanup failed", { error: String(error) });
       });
   }, CLEANUP_CHECK_INTERVAL_MS);
 
-  debug('cleanup', `scheduler started, checking every ${CLEANUP_CHECK_INTERVAL_MS}ms`);
+  debug(
+    "cleanup",
+    `scheduler started, checking every ${CLEANUP_CHECK_INTERVAL_MS}ms`,
+  );
 
   return () => clearInterval(timer);
 }

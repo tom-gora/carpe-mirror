@@ -142,9 +142,7 @@ export default function ReadScreen() {
       <FlatList
         data={notes}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <NoteRow ts={item.ts} body={item.body} />
-        )}
+        renderItem={({ item }) => <NoteRow ts={item.ts} body={item.body} />}
         contentContainerStyle={styles.listContent}
         style={styles.list}
       />

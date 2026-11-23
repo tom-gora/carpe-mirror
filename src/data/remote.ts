@@ -1,7 +1,8 @@
-import { debug } from '@/data/debug';
-import { noteSettingsWrite } from '@/data/own-poke';
-import { getServerUrl, type CleanupSettings } from '@/data/settings';
-import { newWriteId } from '@/data/write-id';
+// simple logger for all custom logic without filtering logcat
+import { debug } from "@/data/debug";
+import { noteSettingsWrite } from "@/data/own-poke";
+import { getServerUrl, type CleanupSettings } from "@/data/settings";
+import { newWriteId } from "@/data/write-id";
 
 export type RemoteNote = {
   id: string;
@@ -22,10 +23,10 @@ export type RemoteNoteList = {
 export function defaultApiUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
-    debug('remote', 'EXPO_PUBLIC_API_URL is not set');
-    return '';
+    debug("remote", "EXPO_PUBLIC_API_URL is not set");
+    return "";
   }
-  return raw.replace(/\/+$/, '');
+  return raw.replace(/\/+$/, "");
 }
 
 let resolvedUrl: string | null = null;
@@ -47,8 +48,8 @@ export async function eventsUrl(): Promise<string> {
   const base = await apiUrl();
   // A relative URL makes the WebSocket constructor throw, which takes the
   // whole app down rather than just failing to connect.
-  if (!/^https?:\/\//.test(base)) return '';
-  return base.replace(/^http/, 'ws') + '/events';
+  if (!/^https?:\/\//.test(base)) return "";
+  return base.replace(/^http/, "ws") + "/events";
 }
 
 /** Fetches the shared cleanup configuration. */
@@ -61,7 +62,7 @@ export async function fetchSettings(): Promise<CleanupSettings | null> {
     if (!response.ok) return null;
     return (await response.json()) as CleanupSettings;
   } catch (error) {
-    debug('remote', 'fetch settings failed', { error: String(error) });
+    debug("remote", "fetch settings failed", { error: String(error) });
     return null;
   }
 }
@@ -77,19 +78,22 @@ export async function putSettings(
 
   try {
     const response = await fetch(`${base}/settings`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...settings, writeId }),
     });
     if (!response.ok) return null;
     return (await response.json()) as CleanupSettings;
   } catch (error) {
-    debug('remote', 'put settings failed', { error: String(error) });
+    debug("remote", "put settings failed", { error: String(error) });
     return null;
   }
 }
 
-export async function fetchNotes(from: number, to: number): Promise<RemoteNoteList> {
+export async function fetchNotes(
+  from: number,
+  to: number,
+): Promise<RemoteNoteList> {
   const base = await apiUrl();
   if (!base) return { notes: [], deleted: [] };
 
@@ -98,7 +102,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
   try {
     const response = await fetch(url);
     if (!response.ok) {
-      debug('remote', 'fetch notes failed', {
+      debug("remote", "fetch notes failed", {
         status: response.status,
         url,
       });
@@ -106,7 +110,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
     }
 
     const list = (await response.json()) as RemoteNoteList;
-    debug('remote', 'fetched notes', {
+    debug("remote", "fetched notes", {
       live: list.notes?.length ?? 0,
       deleted: list.deleted?.length ?? 0,
       revision: list.revision ?? 0,
@@ -117,7 +121,7 @@ export async function fetchNotes(from: number, to: number): Promise<RemoteNoteLi
       revision: list.revision ?? 0,
     };
   } catch (error) {
-    debug('remote', 'fetch notes errored', { error: String(error) });
+    debug("remote", "fetch notes errored", { error: String(error) });
     return { notes: [], deleted: [] };
   }
 }
@@ -135,8 +139,8 @@ export async function postNote(
 
   try {
     const response = await fetch(`${base}/notes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: note.id,
         ts: note.ts,
@@ -146,12 +150,12 @@ export async function postNote(
     });
 
     if (response.status === 409) {
-      debug('remote', 'note is deleted on the server', { id: note.id });
+      debug("remote", "note is deleted on the server", { id: note.id });
       return { accepted: false, deleted: true, revision: 0 };
     }
 
     if (!response.ok) {
-      debug('remote', 'post note failed', {
+      debug("remote", "post note failed", {
         status: response.status,
         id: note.id,
       });
@@ -162,7 +166,7 @@ export async function postNote(
       revision?: number;
     };
 
-    debug('remote', 'posted note', {
+    debug("remote", "posted note", {
       id: note.id,
       ts: note.ts,
       revision: written.revision ?? 0,
@@ -173,7 +177,7 @@ export async function postNote(
       revision: written.revision ?? 0,
     };
   } catch (error) {
-    debug('remote', 'post note errored', {
+    debug("remote", "post note errored", {
       id: note.id,
       error: String(error),
     });
@@ -199,8 +203,8 @@ export async function postNoteTo(
 }> {
   try {
     const response = await fetch(`${base}/notes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: note.id,
         ts: note.ts,
@@ -216,7 +220,9 @@ export async function postNoteTo(
       return { accepted: false, deleted: false, revision: 0 };
     }
 
-    const written = (await response.json()) as RemoteNote & { revision?: number };
+    const written = (await response.json()) as RemoteNote & {
+      revision?: number;
+    };
     return {
       accepted: true,
       deleted: false,
@@ -228,9 +234,12 @@ export async function postNoteTo(
 }
 
 /** `deleteNote` against an explicit base URL. */
-export async function deleteNoteFrom(base: string, id: string): Promise<boolean> {
+export async function deleteNoteFrom(
+  base: string,
+  id: string,
+): Promise<boolean> {
   try {
-    const response = await fetch(`${base}/notes/${id}`, { method: 'DELETE' });
+    const response = await fetch(`${base}/notes/${id}`, { method: "DELETE" });
     if (response.status === 404) return true;
     return response.ok;
   } catch {
@@ -240,21 +249,23 @@ export async function deleteNoteFrom(base: string, id: string): Promise<boolean>
 
 /** Hits `{candidate}/health` directly (not through the configured server) to confirm a candidate answers. Throws with the candidate name on failure. */
 export async function verifyConnection(candidate: string): Promise<void> {
-  const health = `${candidate.replace(/\/+$/, '')}/health`;
+  const health = `${candidate.replace(/\/+$/, "")}/health`;
 
   let response: Response;
   try {
     response = await fetch(health);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    debug('remote', 'verify failed', { candidate, reason });
+    debug("remote", "verify failed", { candidate, reason });
     throw new Error(
       `Could not reach ${candidate}. Check the address and that the server is running.`,
     );
   }
 
   if (!response.ok) {
-    debug('remote', 'verify answered', { candidate, status: response.status });
-    throw new Error(`${candidate} answered ${response.status}. Is that a carpe server?`);
+    debug("remote", "verify answered", { candidate, status: response.status });
+    throw new Error(
+      `${candidate} answered ${response.status}. Is that a carpe server?`,
+    );
   }
 }

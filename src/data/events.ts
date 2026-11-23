@@ -1,24 +1,19 @@
-import { debug } from '@/data/debug';
-import { eventsUrl } from '@/data/remote';
-import type { CleanupSettings } from '@/data/settings';
+// simple logger for all custom logic without filtering logcat
+import { debug } from "@/data/debug";
+import { eventsUrl } from "@/data/remote";
+import type { CleanupSettings } from "@/data/settings";
 
 // Quick retries at first (server restart during dev); settles into a slow
 // idle retry. The socket is only a push channel — long offline is fine.
 const RECONNECT_DELAYS = [
-  1_000,
-  2_000,
-  4_000,
-  8_000,
-  16_000,
-  30_000,
-  180_000,
+  1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 180_000,
 ] as const;
 
 /** How long to wait for `onopen` before giving up on a connection attempt. */
 const CONNECT_TIMEOUT_MS = 10_000;
 
-const EVENT_DATA_CHANGED = 'data_changed';
-const EVENT_SETTINGS_CHANGED = 'settings_changed';
+const EVENT_DATA_CHANGED = "data_changed";
+const EVENT_SETTINGS_CHANGED = "settings_changed";
 
 type EventHandler = () => void;
 type PokeHandler = (writeId: string) => void;
@@ -35,7 +30,7 @@ export type EventsClient = {
 export function createEventsClient(
   onConnected: EventHandler,
   onPoke: PokeHandler,
-  onSettingsChanged: SettingsHandler
+  onSettingsChanged: SettingsHandler,
 ): EventsClient {
   let socket: WebSocket | null = null;
   let stopped = true;
@@ -62,7 +57,7 @@ export function createEventsClient(
       RECONNECT_DELAYS[Math.min(attempt, RECONNECT_DELAYS.length - 1)];
     attempt += 1;
 
-    debug('ws', 'reconnecting in', { delayMs: delay });
+    debug("ws", "reconnecting in", { delayMs: delay });
     reconnectTimer = setTimeout(connect, delay);
   };
 
@@ -72,7 +67,7 @@ export function createEventsClient(
     void (async () => {
       const url = await eventsUrl();
       if (!url) {
-        debug('ws', 'no server url, not connecting');
+        debug("ws", "no server url, not connecting");
         return;
       }
       if (stopped) return;
@@ -82,14 +77,14 @@ export function createEventsClient(
       try {
         socket = new WebSocket(url);
       } catch (error) {
-        debug('ws', 'could not open socket', { error: String(error) });
+        debug("ws", "could not open socket", { error: String(error) });
         scheduleReconnect();
         return;
       }
 
       connectTimer = setTimeout(() => {
         if (socket && socket.readyState !== 1) {
-          debug('ws', 'connect timed out', {
+          debug("ws", "connect timed out", {
             readyState: socket.readyState,
           });
           socket.close();
@@ -99,7 +94,7 @@ export function createEventsClient(
       socket.onopen = () => {
         clearTimers();
         attempt = 0;
-        debug('ws', 'connected');
+        debug("ws", "connected");
         onConnected();
       };
 
@@ -114,22 +109,22 @@ export function createEventsClient(
           };
 
           if (payload.type === EVENT_SETTINGS_CHANGED && payload.settings) {
-            debug('ws', 'settings changed', payload.settings);
-            onSettingsChanged(payload.settings, payload.writeId ?? '');
+            debug("ws", "settings changed", payload.settings);
+            onSettingsChanged(payload.settings, payload.writeId ?? "");
             return;
           }
 
           if (payload.type === EVENT_DATA_CHANGED) {
-            debug('ws', 'data changed', { writeId: payload.writeId });
-            onPoke(payload.writeId ?? '');
+            debug("ws", "data changed", { writeId: payload.writeId });
+            onPoke(payload.writeId ?? "");
           }
         } catch (error) {
-          debug('ws', 'bad message', { error: String(error) });
+          debug("ws", "bad message", { error: String(error) });
         }
       };
 
       socket.onerror = () => {
-        debug('ws', 'error');
+        debug("ws", "error");
       };
 
       socket.onclose = () => {
@@ -137,7 +132,7 @@ export function createEventsClient(
         closed = true;
         socket = null;
         if (!stopped) {
-          debug('ws', 'closed, will reconnect');
+          debug("ws", "closed, will reconnect");
           scheduleReconnect();
         }
       };

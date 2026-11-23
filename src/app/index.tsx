@@ -1,3 +1,4 @@
+// The main "Write" page/view
 import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
@@ -6,7 +7,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+// 3rd party lib see @ _layout.tsx
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+// for shake-to-clear-input feature
 import { Accelerometer } from "expo-sensors";
 
 import { ComposerButtons } from "@/components/composer-buttons";
@@ -19,22 +22,28 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useSync } from "@/components/sync-provider";
 import { BrandSpace, Spacing } from "@/constants/theme";
-import { LAYER_HEADER } from "@/constants/layers";
+import { LAYER_HEADER_ZINDEX } from "@/constants/layers";
+// constants
 import {
   NOTE_INPUT_MAX_HEIGHT,
   NOTE_INPUT_MIN_HEIGHT,
 } from "@/constants/layout";
 import { Typography } from "@/constants/typography";
+// db interface module functions
 import {
   addNote,
   listNotesForDay,
   localDayBounds,
   type Note,
 } from "@/data/notes";
+// simple logger for all custom logic without filtering logcat
 import { debug } from "@/data/debug";
-import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+// get keyboard state as boolean to shift layout dynamically here precisely as I need
+import { useKeyboardVisible } from "@/hooks/use-keyboard-visible";
+// and dynamic theme getter hook
 import { useTheme } from "@/hooks/use-theme";
 
+// Format date nicely from Date obj
 function formatHeaderDate(date: Date): { headline: string; sub: string } {
   const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
   const month = date.toLocaleDateString(undefined, { month: "long" });
@@ -44,25 +53,36 @@ function formatHeaderDate(date: Date): { headline: string; sub: string } {
   };
 }
 
-export default function HomeScreen() {
+export default function WriteScreen() {
+  // in scope vars from all the above imports
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { syncNow, onChanged } = useSync();
-  const keyboardHeight = useKeyboardHeight();
+  const isKeyboardVisible = useKeyboardVisible();
   const { shakeToClear } = useShakeToClear();
   const { speechToNote } = useSpeechToNote();
 
+  // in memory store grabbed notes and current draft text
   const [notes, setNotes] = useState<Note[]>([]);
   const [draft, setDraft] = useState("");
 
+  // async callback to set notes when data changes
+  // wrapped in a hook because react
   const refresh = useCallback(async () => {
     const { from, to } = localDayBounds();
     setNotes(await listNotesForDay(from, to));
   }, []);
 
   useEffect(() => {
+    // if disabled in settings render nothing and execute nothing
     if (!shakeToClear) return;
+    // hate polling anywhere but fine, polling it is as
+    // a minimum viable solution if this is the way to commonly do it
     Accelerometer.setUpdateInterval(50);
+    // It is personal preference to implement this much gate: I did not want accidental triggers AT ALL
+    // so need to count 3 separate peaks (because initial swing of a hand to gain momenum often gets detected as a peak
+    // already I found in testing) so I need 3 peaks counted and pretty high treshhold. Gotta shake like Kratos or something
+    // impl found on github tweaked to my liking
     let lastFire = 0;
     let peakCount = 0;
     let firstPeakAt = 0;
@@ -75,20 +95,24 @@ export default function HomeScreen() {
       }
     };
     const sub = Accelerometer.addListener(({ x, y, z }) => {
+      // I am not a physics man. COpied the formula from the internet
       const g = Math.sqrt(x * x + y * y + z * z);
       if (g <= 3.2) return;
       const now = Date.now();
       if (now - lastFire < 800) return;
       if (peakCount === 0) firstPeakAt = now;
       peakCount += 1;
+      // if haven't reached 3 acc peaks within timeout reset watching machinery
       if (peakCount < 3) {
         disarmTimer = setTimeout(reset, 700);
         return;
       }
-      if (now - firstPeakAt < 1500) {
+      // also gate against random slow movement that isn't deliberate shake initiation
+      if (now - firstPeakAt < 1000) {
         lastFire = now;
         reset();
         setDraft("");
+        // and by default just gate like reallly slow repeated motion like walking etc
       } else {
         firstPeakAt = now;
         peakCount = 1;
@@ -193,7 +217,8 @@ export default function HomeScreen() {
             styles.composer,
             {
               borderTopColor: theme.backgroundElement,
-              paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + Spacing.two,
+              paddingBottom:
+                (isKeyboardVisible ? 0 : insets.bottom) + Spacing.two,
             },
           ]}
         >
@@ -252,7 +277,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    zIndex: LAYER_HEADER,
+    zIndex: LAYER_HEADER_ZINDEX,
   },
   headerDate: {
     alignItems: "flex-end",

@@ -7,14 +7,9 @@ import {
   startListening,
   stopListening,
   VoiceToTextEvents,
-} from '@appcitor/react-native-voice-to-text';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  PermissionsAndroid,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+} from "@appcitor/react-native-voice-to-text";
+import React, { useEffect, useRef, useState } from "react";
+import { PermissionsAndroid, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -22,16 +17,17 @@ import Animated, {
   withRepeat,
   withTiming,
   type SharedValue,
-} from 'react-native-reanimated';
+} from "react-native-reanimated";
 
-import { MicIcon, StopIcon } from '@/components/icons';
-import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
-import { Typography } from '@/constants/typography';
-import { debug } from '@/data/debug';
-import { useTheme } from '@/hooks/use-theme';
+import { MicIcon, StopIcon } from "@/components/icons";
+import { ThemedText } from "@/components/themed-text";
+import { Spacing } from "@/constants/theme";
+import { Typography } from "@/constants/typography";
+// simple logger for all custom logic without filtering logcat
+import { debug } from "@/data/debug";
+import { useTheme } from "@/hooks/use-theme";
 
-const DOT_FRAMES = ['.', '..', '...'];
+const DOT_FRAMES = [".", "..", "..."];
 const DOT_TICK_MS = 400;
 const PULSE_MS = 900;
 
@@ -43,17 +39,17 @@ export type SpeechRecorderProps = {
   onTranscript: (text: string) => void;
 };
 
-type Phase = 'idle' | 'listening' | 'processing' | 'error';
+type Phase = "idle" | "listening" | "processing" | "error";
 
 export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   const theme = useTheme();
 
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<Phase>("idle");
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Latest transcript from PARTIAL_RESULTS/RESULTS; read once on END.
-  const latestTranscriptRef = useRef<string>('');
+  const latestTranscriptRef = useRef<string>("");
 
   const [dotIndex, setDotIndex] = useState(0);
 
@@ -66,7 +62,7 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
 
   const pulse = useSharedValue(0.4);
   useEffect(() => {
-    if (phase !== 'listening') {
+    if (phase !== "listening") {
       pulse.value = withTiming(0.4, { duration: 200 });
       return;
     }
@@ -79,18 +75,18 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
 
   useEffect(() => {
     let cancelled = false;
-    PermissionsAndroid.check(
-      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-    ).then((granted) => {
-      if (!cancelled && !granted) setPermissionDenied(true);
-    });
+    PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO).then(
+      (granted) => {
+        if (!cancelled && !granted) setPermissionDenied(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
   }, []);
 
   useEffect(() => {
-    if (phase !== 'processing') return;
+    if (phase !== "processing") return;
     const timer = setInterval(() => {
       setDotIndex((i) => (i + 1) % DOT_FRAMES.length);
     }, DOT_TICK_MS);
@@ -100,19 +96,19 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   useEffect(() => {
     const commitAndReset = () => {
       const text = latestTranscriptRef.current.trim();
-      latestTranscriptRef.current = '';
+      latestTranscriptRef.current = "";
       if (text.length > 0) {
         onTranscriptRef.current(text);
       }
-      setPhase('idle');
+      setPhase("idle");
     };
 
     const subs = [
       addEventListener(VoiceToTextEvents.START, () => {
-        debug('stt', 'start');
-        latestTranscriptRef.current = '';
+        debug("stt", "start");
+        latestTranscriptRef.current = "";
         setErrorMessage(null);
-        setPhase('listening');
+        setPhase("listening");
       }),
 
       addEventListener(VoiceToTextEvents.PARTIAL_RESULTS, (e) => {
@@ -120,22 +116,25 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       }),
 
       addEventListener(VoiceToTextEvents.RESULTS, (e) => {
-        debug('stt', 'results', { value: e.value, isFinal: e.isFinal });
+        debug("stt", "results", { value: e.value, isFinal: e.isFinal });
         if (e.value) latestTranscriptRef.current = e.value;
       }),
 
       addEventListener(VoiceToTextEvents.ERROR, (e) => {
-        debug('stt', 'error', { code: e.code, message: e.message });
-        if (e.code === SPEECH_ERROR_NO_MATCH || e.code === SPEECH_ERROR_TIMEOUT) {
+        debug("stt", "error", { code: e.code, message: e.message });
+        if (
+          e.code === SPEECH_ERROR_NO_MATCH ||
+          e.code === SPEECH_ERROR_TIMEOUT
+        ) {
           commitAndReset();
           return;
         }
         setErrorMessage(e.message);
-        setPhase('error');
+        setPhase("error");
       }),
 
       addEventListener(VoiceToTextEvents.END, () => {
-        debug('stt', 'end');
+        debug("stt", "end");
         commitAndReset();
       }),
     ];
@@ -164,51 +163,51 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   };
 
   const onTap = async () => {
-    if (phase === 'processing' || phase === 'error') return;
+    if (phase === "processing" || phase === "error") return;
 
-    if (phase === 'listening') {
-      setPhase('processing');
+    if (phase === "listening") {
+      setPhase("processing");
       void stopListening();
       return;
     }
 
     const ok = await ensurePermission();
     if (!ok) {
-      setErrorMessage('Microphone permission required.');
-      setPhase('error');
+      setErrorMessage("Microphone permission required.");
+      setPhase("error");
       return;
     }
 
     // Pre-flight: bail if the device can't recognise at all.
     const available = await isRecognitionAvailable().catch(() => false);
     if (!available) {
-      setErrorMessage('Speech recognition is not available on this device.');
-      setPhase('error');
+      setErrorMessage("Speech recognition is not available on this device.");
+      setPhase("error");
       return;
     }
 
     try {
       await startListening();
     } catch (error) {
-      debug('stt', 'start failed', { error: String(error) });
+      debug("stt", "start failed", { error: String(error) });
       setErrorMessage(
-        error instanceof Error ? error.message : 'Could not start recording.',
+        error instanceof Error ? error.message : "Could not start recording.",
       );
-      setPhase('error');
+      setPhase("error");
     }
   };
 
-  const listening = phase === 'listening';
+  const listening = phase === "listening";
   const dots = DOT_FRAMES[dotIndex];
 
   return (
     <View style={styles.container}>
       <Pressable
         onPress={onTap}
-        disabled={permissionDenied && phase === 'idle'}
+        disabled={permissionDenied && phase === "idle"}
         style={({ pressed }) => [styles.micButton, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={listening ? 'Stop recording' : 'Start recording'}
+        accessibilityLabel={listening ? "Stop recording" : "Start recording"}
       >
         {listening ? (
           <StopIcon size={24} color={theme.error} />
@@ -221,18 +220,18 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       </Pressable>
 
       <View style={styles.indicatorSlot}>
-        {phase === 'listening' && <RecordingIndicator opacity={pulse} />}
-        {phase === 'processing' && (
+        {phase === "listening" && <RecordingIndicator opacity={pulse} />}
+        {phase === "processing" && (
           <ThemedText themeColor="textSecondary" style={styles.indicatorText}>
             {dots}
           </ThemedText>
         )}
       </View>
 
-      {(permissionDenied || (phase === 'error' && errorMessage)) && (
+      {(permissionDenied || (phase === "error" && errorMessage)) && (
         <ThemedText themeColor="error" style={styles.denied}>
           {permissionDenied
-            ? 'Microphone permission denied. Enable it in system Settings to use this feature.'
+            ? "Microphone permission denied. Enable it in system Settings to use this feature."
             : errorMessage}
         </ThemedText>
       )}
@@ -240,11 +239,7 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   );
 }
 
-function RecordingIndicator({
-  opacity,
-}: {
-  opacity: SharedValue<number>;
-}) {
+function RecordingIndicator({ opacity }: { opacity: SharedValue<number> }) {
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
   }));
@@ -260,16 +255,16 @@ function RecordingIndicator({
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.two,
     flex: 1,
     minWidth: 0,
   },
   micButton: {
     padding: Spacing.one,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   pressed: {
     opacity: 0.6,
@@ -277,8 +272,8 @@ const styles = StyleSheet.create({
   indicatorSlot: {
     flex: 1,
     minHeight: 24,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
+    justifyContent: "center",
+    alignItems: "flex-start",
   },
   indicatorText: {
     ...Typography.noteBody,

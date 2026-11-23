@@ -1,4 +1,5 @@
-import { debug } from '@/data/debug';
+// simple logger for all custom logic without filtering logcat
+import { debug } from "@/data/debug";
 import {
   daySpanOf,
   listDaysWithNotes,
@@ -8,9 +9,9 @@ import {
   markDeleted,
   markSynced,
   upsertNotes,
-} from '@/data/notes';
-import { withOperationLock } from '@/data/operation-lock';
-import { notePush } from '@/data/own-poke';
+} from "@/data/notes";
+import { withOperationLock } from "@/data/operation-lock";
+import { notePush } from "@/data/own-poke";
 import {
   deleteNote,
   deleteNoteFrom,
@@ -18,15 +19,15 @@ import {
   fetchSettings,
   postNote,
   postNoteTo,
-} from '@/data/remote';
+} from "@/data/remote";
 import {
   getNotesRevision,
   setCleanupSettings,
   setNotesRevision,
   type CleanupSettings,
-} from '@/data/settings';
-import { performCleanup } from '@/sync/cleanup';
-import { newWriteId } from '@/data/write-id';
+} from "@/data/settings";
+import { performCleanup } from "@/sync/cleanup";
+import { newWriteId } from "@/data/write-id";
 
 /** One sync pass result. `changed` is what the UI listens for. */
 export type SyncResult = {
@@ -37,9 +38,9 @@ export type SyncResult = {
 };
 
 /** Window of the server's data this pass looks at. */
-export type SyncScope = 'today' | 'all';
+export type SyncScope = "today" | "all";
 
-export { isOwnNoteEvent } from '@/data/own-poke';
+export { isOwnNoteEvent } from "@/data/own-poke";
 
 /** Pushes every unsynced row. Live → POST; deleted → DELETE. The deleted flag travels as a flag, not as an absence — that's what keeps a stale client from undoing a deletion. */
 async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
@@ -48,7 +49,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     return { changed: false, pushed: 0 };
   }
 
-  debug('sync', 'pushing', { count: pending.length });
+  debug("sync", "pushing", { count: pending.length });
 
   const accepted: string[] = [];
   const deletedRemotely: string[] = [];
@@ -90,7 +91,7 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
     await markDeleted(deletedRemotely);
   }
 
-  debug('sync', 'pushed', {
+  debug("sync", "pushed", {
     sent: accepted.length,
     of: pending.length,
   });
@@ -129,7 +130,6 @@ async function pull(scope: SyncScope): Promise<{
     markedForCleanupAt: null,
   }));
 
-
   if (live.length === 0 && deleted.length === 0) {
     return {
       changed: false,
@@ -146,7 +146,7 @@ async function pull(scope: SyncScope): Promise<{
 
   const after = await countNotesBetween(from, to);
 
-  debug('sync', 'pulled', {
+  debug("sync", "pulled", {
     scope,
     live: live.length,
     deleted: deleted.length,
@@ -164,7 +164,7 @@ async function pull(scope: SyncScope): Promise<{
 
 // `'all'` uses now rather than end-of-day so a future-dated note can't sneak in.
 function pullWindow(scope: SyncScope): { from: number; to: number } {
-  if (scope === 'all') {
+  if (scope === "all") {
     return { from: 0, to: Date.now() };
   }
   return localDayBounds();
@@ -178,7 +178,7 @@ async function countNotesBetween(from: number, to: number): Promise<number> {
 /** Re-pushes local notes the server doesn't have at all. `synced` only proves one-time acceptance; a note missing from a restored server DB would sit marked forever. A note in the server's deleted list is not an orphan. */
 async function repushOrphans(
   scope: SyncScope,
-  serverIds: Set<string>
+  serverIds: Set<string>,
 ): Promise<number> {
   const { from, to } = pullWindow(scope);
   const local = await listNotesForDay(from, to);
@@ -188,7 +188,7 @@ async function repushOrphans(
     return 0;
   }
 
-  debug('sync', 'local notes missing from server', {
+  debug("sync", "local notes missing from server", {
     scope,
     count: orphans.length,
   });
@@ -208,7 +208,7 @@ async function repushOrphans(
   }
 
   if (restored > 0) {
-    debug('sync', 'restored orphaned notes', { count: restored });
+    debug("sync", "restored orphaned notes", { count: restored });
     notePush(writeId);
   }
 
@@ -218,21 +218,21 @@ async function repushOrphans(
 /** One pass: settings → cleanup → push → pull → orphan-repair. Single-flight via inFlight; never throws. */
 let inFlight: Promise<SyncResult> | null = null;
 
-export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
+export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
   if (inFlight) return inFlight;
 
-  debug('sync', `start (${scope})`);
+  debug("sync", `start (${scope})`);
 
   inFlight = withOperationLock(async () => {
     // Settings first so a changed interval applies to the cleanup below.
     const settings = await refreshSettings();
     if (settings) {
-      debug('sync', 'settings', {
+      debug("sync", "settings", {
         cleanupEnabled: settings.cleanupEnabled,
         cleanupIntervalDays: settings.cleanupIntervalDays,
       });
     } else {
-      debug('sync', 'settings unavailable, using cached values');
+      debug("sync", "settings unavailable, using cached values");
     }
 
     // Cleanup before the pull so a past-cutoff note is hidden locally even
@@ -241,7 +241,7 @@ export function sync(scope: SyncScope = 'today'): Promise<SyncResult> {
     const cleanup = await performCleanup();
 
     const result = await runSync(scope);
-    debug('sync', `done (${scope})`, {
+    debug("sync", `done (${scope})`, {
       pushed: result.pushed,
       pulled: result.pulled,
       changed: result.changed,
@@ -274,7 +274,7 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
       deleted: 0,
     };
   } catch (error) {
-    debug('sync', 'sync failed', { error: String(error) });
+    debug("sync", "sync failed", { error: String(error) });
     return { changed: false, pushed: 0, pulled: 0, deleted: 0 };
   }
 }
@@ -284,10 +284,10 @@ export async function checkDayList(): Promise<SyncResult | null> {
   try {
     const localDays = daySpanOf(await listDaysWithNotes());
 
-    const pulled = await pull('today');
+    const pulled = await pull("today");
     const cached = await getNotesRevision();
 
-    debug('sync', 'revision check', {
+    debug("sync", "revision check", {
       server: pulled.revision,
       cached,
       differ: pulled.revision !== cached,
@@ -295,9 +295,9 @@ export async function checkDayList(): Promise<SyncResult | null> {
 
     if (pulled.revision === cached) return null;
 
-    debug('sync', 'the server changed, pulling everything');
-    const full = await pull('all');
-    const restored = await repushOrphans('all', full.serverIds);
+    debug("sync", "the server changed, pulling everything");
+    const full = await pull("all");
+    const restored = await repushOrphans("all", full.serverIds);
 
     // If the server was reset, the revision can go backwards — follow it.
     await setNotesRevision(full.revision);
@@ -318,7 +318,7 @@ export async function checkDayList(): Promise<SyncResult | null> {
       deleted: 0,
     };
   } catch (error) {
-    debug('sync', 'revision check failed', { error: String(error) });
+    debug("sync", "revision check failed", { error: String(error) });
     return null;
   }
 }
@@ -362,4 +362,3 @@ export async function pushOnlyTo(base: string): Promise<{ pushed: number }> {
 
   return { pushed: accepted.length };
 }
-

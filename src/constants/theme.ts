@@ -16,34 +16,34 @@ export type ThemeColors = {
   error: string;
 };
 
-export const FallbackColors: Record<'light' | 'dark', ThemeColors> = {
+export const FallbackColors: Record<"light" | "dark", ThemeColors> = {
   light: {
-    text: '#1C1B1F',
-    background: '#FFFBFE',
-    backgroundElement: '#E7E0EC',
-    backgroundSelected: '#ECE6F0',
-    textSecondary: '#49454F',
-    primary: '#6750A4',
-    primaryContainer: '#EADDFF',
-    onPrimaryContainer: '#21005D',
-    onPrimary: '#FFFFFF',
-    surfaceContainer: '#F3EDF7',
-    outlineVariant: '#CAC4D0',
-    error: '#B3261E',
+    text: "#1C1B1F",
+    background: "#FFFBFE",
+    backgroundElement: "#E7E0EC",
+    backgroundSelected: "#ECE6F0",
+    textSecondary: "#49454F",
+    primary: "#6750A4",
+    primaryContainer: "#EADDFF",
+    onPrimaryContainer: "#21005D",
+    onPrimary: "#FFFFFF",
+    surfaceContainer: "#F3EDF7",
+    outlineVariant: "#CAC4D0",
+    error: "#B3261E",
   },
   dark: {
-    text: '#E6E1E5',
-    background: '#141218',
-    backgroundElement: '#49454F',
-    backgroundSelected: '#4F378B',
-    textSecondary: '#CAC4D0',
-    primary: '#D0BCFF',
-    primaryContainer: '#4F378B',
-    onPrimaryContainer: '#EADDFF',
-    onPrimary: '#381E72',
-    surfaceContainer: '#211F26',
-    outlineVariant: '#49454F',
-    error: '#F2B8B5',
+    text: "#E6E1E5",
+    background: "#141218",
+    backgroundElement: "#49454F",
+    backgroundSelected: "#4F378B",
+    textSecondary: "#CAC4D0",
+    primary: "#D0BCFF",
+    primaryContainer: "#4F378B",
+    onPrimaryContainer: "#EADDFF",
+    onPrimary: "#381E72",
+    surfaceContainer: "#211F26",
+    outlineVariant: "#49454F",
+    error: "#F2B8B5",
   },
 };
 
@@ -110,7 +110,7 @@ export function withOpacity(
 function parseHex(
   color: string,
 ): { rgb: [number, number, number]; alpha: number } | null {
-  const hex = color.trim().replace('#', '');
+  const hex = color.trim().replace("#", "");
   if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
 
   if (hex.length === 3) {
@@ -138,23 +138,22 @@ function parseHex(
 
 /** Formats a channel as two hex digits. */
 function toHex(channel: number): string {
-  return channel.toString(16).padStart(2, '0');
+  return channel.toString(16).padStart(2, "0");
 }
 
+// logo is absolutely floating and fixed with constants
 export const BrandSpace = {
-  /** The logo's width in points. */
   width: 72,
-  /** The gap between the status bar and the top of the logo. */
   top: 8,
-  /** The gap between the bottom of the logo and the content below it. */
   bottom: 8,
+  left: 24,
 } as const;
 
 export const Fonts = {
-  sans: 'normal',
-  serif: 'serif',
-  rounded: 'normal',
-  mono: 'monospace',
+  sans: "normal",
+  serif: "serif",
+  rounded: "normal",
+  mono: "monospace",
 } as const;
 
 export const Spacing = {
