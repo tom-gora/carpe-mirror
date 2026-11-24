@@ -11,10 +11,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Note is a single journal entry.
-//
-// Notes are immutable: once written, a note's id, ts and body never change.
-// Deletion is a flag, not a row removal — both sides mirror the same shape.
+// single journal entry
+// notes are immutable: id, ts and body never change after write
+// deletion is a flag not a row removal, both sides mirror the same shape
 type Note struct {
 	ID      string `json:"id"`
 	TS      int64  `json:"ts"`
@@ -47,15 +46,14 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE INDEX IF NOT EXISTS idx_notes_ts ON notes (ts);
 `
 
-// OpenStore opens (or creates) the database at path and applies the schema.
+// opens or creates the db at path and applies the schema
 func OpenStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
 
-	// SQLite handles one writer at a time. Keeping the pool to a single
-	// connection avoids SQLITE_BUSY under concurrent writes.
+	// sqlite handles one writer at a time, single connection avoids SQLITE_BUSY under concurrent writes
 	db.SetMaxOpenConns(1)
 
 	if _, err := db.Exec(schema); err != nil {
@@ -81,14 +79,10 @@ func OpenStore(path string) (*Store, error) {
 	return store, nil
 }
 
-// anchorCleanupCycle seeds today as the last cleanup run on a fresh
-// database. Without this the first sweep would fire immediately, even
-// though a fresh install has no history to clean.
-//
-// The zone is written alongside the date because the due check treats a
-// zone mismatch as "due" — a date without a zone would misfire.
-//
-// Existing databases are left alone.
+// seeds today as the last cleanup run on a fresh db
+// without this the first sweep would fire immediately on a fresh install with nothing to clean
+// zone is written alongside date because the due check treats zone mismatch as "due"
+// existing databases are left alone
 func (s *Store) anchorCleanupCycle(now time.Time) error {
 	lastRun, err := s.GetSetting(settingCleanupLastRun)
 	if err != nil {
@@ -111,9 +105,8 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// ListNotes returns every note with `from <= ts < to`, oldest first. Live
-// and deleted are returned together; the client applies the `deleted` flag
-// locally.
+// returns every note with from <= ts < to, oldest first
+// live and deleted returned together, client applies the deleted flag locally
 func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 	rows, err := s.db.Query(
 		`SELECT id, ts, body, deleted
@@ -141,14 +134,10 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 	return notes, rows.Err()
 }
 
-// BumpRevision increments the notes revision.
-//
-// The revision counts the structural changes to the notes — an insert, a
-// deletion, or the cleanup. The client caches the last revision it has seen
-// and pulls everything when the server's differs.
-//
-// A counter rather than a timestamp because two changes in the same
-// millisecond would be indistinguishable otherwise.
+// increments the notes revision
+// counts structural changes: insert, deletion, cleanup
+// client caches last seen revision and pulls everything when server differs
+// counter not timestamp because two changes in the same ms would be indistinguishable
 func (s *Store) BumpRevision() (int64, error) {
 	var current int64
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&current)
@@ -158,8 +147,7 @@ func (s *Store) BumpRevision() (int64, error) {
 
 	next := current + 1
 	if next >= revisionResetCeiling {
-		// Keeps the number tidy. A reset is safe because the client compares
-		// for *inequality* — it sees a different number, pulls, stores, done.
+		// keeps the number tidy, reset is safe because client compares for inequality
 		next = 1
 	}
 
@@ -174,8 +162,8 @@ func (s *Store) BumpRevision() (int64, error) {
 	return next, nil
 }
 
-// CurrentRevision reads the notes revision. Zero when never bumped — every
-// client reads that as "something changed since you last looked".
+// reads the notes revision, zero when never bumped
+// every client reads zero as "something changed since you last looked"
 func (s *Store) CurrentRevision() (int64, error) {
 	var value string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&value)
@@ -193,8 +181,8 @@ func (s *Store) CurrentRevision() (int64, error) {
 	return n, nil
 }
 
-// PutNote stores a note. Idempotent by id. Refuses to write a deleted
-// note (ErrDeleted). The bool reports whether the row was newly created.
+// stores a note, idempotent by id
+// refuses to write a deleted note (ErrDeleted), bool reports if row was newly created
 func (s *Store) PutNote(n Note) (Note, bool, error) {
 	if n.ID == "" {
 		return Note{}, false, errors.New("note id is required")
@@ -232,7 +220,7 @@ func (s *Store) PutNote(n Note) (Note, bool, error) {
 	return stored, true, nil
 }
 
-// DeleteNote marks a note as deleted; the row stays with its body.
+// marks a note as deleted, row stays with its body
 func (s *Store) DeleteNote(id string) error {
 	res, err := s.db.Exec(
 		`UPDATE notes SET deleted = 1
@@ -253,7 +241,7 @@ func (s *Store) DeleteNote(id string) error {
 	return nil
 }
 
-// MarkNotesOlderThan marks notes for cleanup and returns how many changed.
+// marks notes for cleanup and returns how many changed
 func (s *Store) MarkNotesOlderThan(cutoff int64, markedAt int64) (int64, error) {
 	res, err := s.db.Exec(
 		`UPDATE notes
@@ -268,7 +256,7 @@ func (s *Store) MarkNotesOlderThan(cutoff int64, markedAt int64) (int64, error) 
 	return res.RowsAffected()
 }
 
-// DeleteMarkedBefore permanently removes notes marked before the given time.
+// permanently removes notes marked before the given time
 func (s *Store) DeleteMarkedBefore(before int64) (int64, error) {
 	res, err := s.db.Exec(
 		`DELETE FROM notes
@@ -281,7 +269,7 @@ func (s *Store) DeleteMarkedBefore(before int64) (int64, error) {
 	return res.RowsAffected()
 }
 
-// GetSetting reads a setting; empty string when unset.
+// reads a setting, empty string when unset
 func (s *Store) GetSetting(key string) (string, error) {
 	var value string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
@@ -294,7 +282,7 @@ func (s *Store) GetSetting(key string) (string, error) {
 	return value, nil
 }
 
-// SetSetting writes a setting.
+// writes a setting
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.db.Exec(
 		`INSERT INTO settings (key, value) VALUES (?, ?)

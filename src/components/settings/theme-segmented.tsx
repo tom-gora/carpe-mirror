@@ -1,4 +1,5 @@
-/** Theme choice as a Material 3 segmented button. Host uses the effective scheme so a stored 'light' on a dark system renders light. */
+// theme choice as a material 3 segmented button
+// host uses effective scheme so a stored 'light' on a dark system renders light
 
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import {
@@ -23,8 +24,8 @@ export function ThemeSegmented() {
   const { preference, scheme, setPreference } = useThemeContext();
 
   return (
-    // The wrapping View gives the Host a definite width — `alignSelf: stretch`
-    // alone isn't enough when the segmented row uses `fillMaxWidth`.
+    // wrapping View gives Host a definite width, alignSelf stretch alone isnt enough
+    // when segmented row uses fillMaxWidth
     <View style={styles.wrap}>
       <Host colorScheme={scheme} matchContents style={styles.host}>
         <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>

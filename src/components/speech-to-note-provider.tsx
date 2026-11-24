@@ -1,3 +1,4 @@
+// wires the ui to the STT logic
 import {
   createContext,
   useCallback,
@@ -6,9 +7,9 @@ import {
   useMemo,
   useState,
   type ReactNode,
-} from 'react';
+} from "react";
 
-import { getSpeechToNote, setSpeechToNote } from '@/data/settings';
+import { getSpeechToNote, setSpeechToNote } from "@/data/settings";
 
 type SpeechToNoteValue = {
   speechToNote: boolean;

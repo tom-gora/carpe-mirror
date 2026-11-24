@@ -1,26 +1,20 @@
-/**
- * The carpe logo: a raised hand with the wordmark running across its palm.
- *
- * The wordmark takes the app's foreground colour and carries a stroke of the
- * same colour, baked into the SVG, so it reads at small sizes.
- *
- * `react-native-svg` does not parse the namespace-tagged attributes Inkscape
- * exports, so the paths are kept to `d`, `fill` and `stroke`.
- */
+// carpe logo: raised hand with the wordmark across its palm
+// wordmark takes foreground colour with a baked-in stroke so it reads at small sizes
+// react-native-svg doesnt parse inkscape namespace attributes so paths are kept to d, fill and stroke
 
 import Svg, { Defs, G, LinearGradient, Path, Stop } from "react-native-svg";
 
 import { useTheme } from "@/hooks/use-theme";
 
 export type LogoProps = {
-  /** Width of the logo in points. The height follows from the aspect ratio. */
+  // width in points, height follows from aspect ratio
   width?: number;
 };
 
-/** The artwork's bounds: the hand on the left, the wordmark to the right. */
+// artwork bounds: hand on the left, wordmark to the right
 const VIEWBOX = "513 310.3 937 911.3";
 
-/** Width per unit of height. */
+// width per unit of height
 const ASPECT = 937 / 911.3;
 
 export function Logo({ width = 96 }: LogoProps) {

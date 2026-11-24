@@ -1,9 +1,5 @@
-/**
- * What the Read screen shows when there is nothing to read yet.
- *
- * A fresh install has no days to scroll through, so this invites the user
- * to write their first note.
- */
+// what the read screen shows when there is nothing to read yet
+// fresh install has no days to scroll, invites user to write first note
 
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

@@ -8,41 +8,33 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Event is the message the server pushes. The payload carries the data
-// rather than pointing at it — a client can apply a settings event
-// without fetching.
+// message the server pushes to clients
+// payload carries the data directly so a client can apply a settings event without fetching
 type Event struct {
 	Type string `json:"type"`
 
-	// The new shared cleanup configuration. Set only on a settings_changed
-	// event.
+	// new shared cleanup config, set only on a settings_changed event
 	Settings *CleanupSettings `json:"settings,omitempty"`
 
-	// Identifies the write that caused the event, so the client that made
-	// it does not react to its own change.
+	// identifies the write that caused the event so the client that made it can ignore its own change
 	WriteID string `json:"writeId,omitempty"`
 }
 
-// EventDataChanged tells a client that the notes on the server have changed
-// and it should re-fetch them.
+// tells client notes changed, should re-fetch
 const EventDataChanged = "data_changed"
 
-// EventSettingsChanged tells a client that the shared cleanup configuration
-// has changed.
-//
-// Two events, not one: a notes change means "re-fetch"; a settings change
-// means "apply these values, and nothing else". Sharing a signal would drag
-// the note path along with it — and a note sync runs the cleanup, so
-// touching the slider could delete notes.
+// tells client shared cleanup config changed
+// two events not one: notes change = re-fetch, settings change = apply these values only
+// sharing one signal would drag the note path with it and a note sync runs cleanup
+// so touching the slider could delete notes
 const EventSettingsChanged = "settings_changed"
 
 type hub struct {
 	mu      sync.Mutex
 	clients map[*websocket.Conn]context.CancelFunc
 
-	// The context every broadcast uses. It belongs to the hub, not to any
-	// request: a request context is cancelled when its handler returns, and
-	// a write on a cancelled context fails.
+	// context every broadcast uses, belongs to hub not to any request
+	// request context is cancelled when its handler returns and a write on cancelled context fails
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -56,7 +48,7 @@ func newHub() *hub {
 	}
 }
 
-// close shuts the hub down and disconnects every client.
+// shuts the hub down and disconnects every client
 func (h *hub) close() {
 	h.cancel()
 
@@ -73,14 +65,14 @@ func (h *hub) close() {
 	}
 }
 
-// add registers a client connection.
+// registers a client connection
 func (h *hub) add(conn *websocket.Conn, cancel context.CancelFunc) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.clients[conn] = cancel
 }
 
-// remove unregisters a client connection.
+// unregisters a client connection
 func (h *hub) remove(conn *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -90,11 +82,9 @@ func (h *hub) remove(conn *websocket.Conn) {
 	}
 }
 
-// broadcast sends the event to every connected client. The hub owns the
-// context so a broadcast is not tied to any request's lifetime.
-//
-// A client that cannot be written to is dropped — its own reconnect
-// logic will bring it back.
+// sends event to every connected client
+// hub owns the context so broadcast isnt tied to any request's lifetime
+// client that cant be written to is dropped, its own reconnect logic will bring it back
 func (h *hub) broadcast(event Event) {
 	h.mu.Lock()
 	conns := make([]*websocket.Conn, 0, len(h.clients))

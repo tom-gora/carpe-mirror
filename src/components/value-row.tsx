@@ -1,4 +1,4 @@
-/** Tap-to-edit settings row. Owns its subtitle in section-header style so the parent doesn't add one. */
+// as per default android menu experience: tap to edit settings row, owns its subtitle
 
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -8,16 +8,21 @@ import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
 export type ValueRowProps = {
-  /** Optional short label shown in the section-header style above the value. */
+  // optional label
   subtitle?: string;
-  /** Current value, or null when nothing is set yet. */
   value: string | null;
-  /** Shown in place of the value when it is null. */
+  // optionally if value is null
   placeholder?: string;
+  // callback
   onPress: () => void;
 };
 
-export function ValueRow({ subtitle, value, placeholder, onPress }: ValueRowProps) {
+export function ValueRow({
+  subtitle,
+  value,
+  placeholder,
+  onPress,
+}: ValueRowProps) {
   const theme = useTheme();
   const empty = value === null || value === "";
 

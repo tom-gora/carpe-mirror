@@ -1,4 +1,4 @@
-/** Single note row. The timestamp column is fixed-width so bodies line up across rows. */
+// single note row, timestamp column is fixed width so bodies line up across rows
 
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,13 +8,13 @@ import { NOTE_TIMESTAMP_WIDTH } from '@/constants/layout';
 import { useTheme } from '@/hooks/use-theme';
 
 export type NoteRowProps = {
-  /** Epoch ms. */
+  // epoch ms
   ts: number;
-  /** The note body. */
+  // the note body
   body: string;
 };
 
-/** '2026-11-17T10:32:00Z' -> '10:32'. */
+// '2026-11-17T10:32:00Z' -> '10:32'
 export function formatNoteTime(ts: number): string {
   const date = new Date(ts);
   const hh = String(date.getHours()).padStart(2, "0");

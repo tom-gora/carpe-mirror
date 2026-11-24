@@ -30,11 +30,11 @@ const LABELS: Record<number, string> = {
   365: "365 days",
 };
 
-// Dragging across the range otherwise fires one write per position.
+// dragging across the range would otherwise fire one write per position
 const COMMIT_DEBOUNCE_MS = 1_000;
 
-// Fallback for Compose moving the thumb without firing onValueChange.
-// Longer than COMMIT_DEBOUNCE_MS so a normal drag hits the debounce path.
+// fallback for compose moving thumb without firing onValueChange
+// longer than COMMIT_DEBOUNCE_MS so a normal drag hits the debounce path first
 const RECONCILE_AFTER_MS = 1_500;
 
 export function CleanupSection() {
@@ -45,16 +45,16 @@ export function CleanupSection() {
     DEFAULT_CLEANUP_SETTINGS,
   );
 
-  /** Slider value. Draft while cleanup is off (writes nothing); stored value while on. */
+  // slider value, draft while cleanup is off (writes nothing), stored value while on
   const [draftStep, setDraftStep] = useState(2);
 
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /** Last raw value the native slider reported. Source of truth when Compose moves the thumb without firing onValueChange. */
+  // last raw value the native slider reported, source of truth when compose moves thumb without firing onValueChange
   const lastTouchedRef = useRef<number | null>(null);
 
-  /** True while the user is choosing a range — remote changes don't snap the slider while it's set. */
+  // true while user is choosing a range so remote changes dont snap the slider
   const draftingRef = useRef(false);
 
   useEffect(() => {
@@ -72,7 +72,7 @@ export function CleanupSection() {
     };
   }, []);
 
-  /** Stored value always follows a remote change; the slider only follows it when the user isn't drafting. */
+  // stored value always follows remote changes, slider only follows when user isnt drafting
   const applySettings = useCallback((next: CleanupSettings) => {
     setSettings(next);
 
@@ -121,7 +121,7 @@ export function CleanupSection() {
     }
   }, []);
 
-  /** Writes the current draft after the user stops moving the slider. Only used while cleanup is on. */
+  // writes current draft after user stops moving the slider, only used while cleanup is on
   const scheduleCommit = useCallback(
     (days: number) => {
       if (commitTimer.current) clearTimeout(commitTimer.current);
@@ -135,7 +135,7 @@ export function CleanupSection() {
 
   const onToggle = useCallback(
     (enabled: boolean) => {
-      // The toggle supersedes a pending slider commit and writes everything.
+      // toggle supersedes a pending slider commit and writes everything
       if (commitTimer.current) {
         clearTimeout(commitTimer.current);
         commitTimer.current = null;
@@ -146,7 +146,7 @@ export function CleanupSection() {
         return;
       }
 
-      // Switching on commits the drafted interval along with the switch.
+      // switching on commits the drafted interval along with the switch
       void save({
         ...settings,
         cleanupEnabled: true,
@@ -156,7 +156,7 @@ export function CleanupSection() {
     [interval, save, settings],
   );
 
-  /** Resets the fallback timer; if JS recorded no value, adopt the touched one. */
+  // resets the fallback timer, if js recorded no value adopt the touched one
   const scheduleReconcile = useCallback(() => {
     clearTimeout(
       reconcileTimer.current as ReturnType<typeof setTimeout> | null,
@@ -169,7 +169,7 @@ export function CleanupSection() {
       if (!days) return;
       if (next === draftStep) return;
       setDraftStep(next);
-      // Only the enabled path commits — the disabled path is preview-only.
+      // only the enabled path commits, disabled path is preview only
       if (settings.cleanupEnabled) {
         void save({ ...settings, cleanupIntervalDays: days });
       }
@@ -181,8 +181,8 @@ export function CleanupSection() {
     (raw: number) => {
       lastTouchedRef.current = raw;
 
-      // The native slider reports a float — even with discrete steps it can
-      // arrive as 2.0000001 and index past the array.
+      // native slider reports a float, even with discrete steps can arrive as 2.0000001
+      // and index past the array
       const next = Math.round(raw);
       const days = CLEANUP_INTERVALS[next];
       if (!days) return;
@@ -190,7 +190,7 @@ export function CleanupSection() {
 
       draftingRef.current = true;
 
-      // Off = preview only; nothing is written until the toggle flips on.
+      // off = preview only, nothing written until toggle flips on
       if (!settings.cleanupEnabled) return;
 
       scheduleCommit(days);
@@ -202,8 +202,7 @@ export function CleanupSection() {
   const onSlideFinished = useCallback(() => {
     draftingRef.current = false;
 
-    // Adopt the touched value in case Compose moved the thumb without
-    // telling JS.
+    // adopt the touched value in case compose moved thumb without telling js
     const touched = lastTouchedRef.current;
     if (touched !== null) {
       const next = Math.round(touched);
@@ -212,7 +211,7 @@ export function CleanupSection() {
       }
     }
 
-    // Commit now rather than making the user wait out the debounce.
+    // commit now rather than making user wait out the debounce
     if (commitTimer.current && settings.cleanupEnabled) {
       clearTimeout(commitTimer.current);
       commitTimer.current = null;
@@ -220,7 +219,7 @@ export function CleanupSection() {
     }
   }, [draftStep, interval, save, settings]);
 
-  /** Off-state colours while the slider stays interactive. See slider-colors.ts. */
+  // off-state colours while slider stays interactive, see slider-colors.ts
   const sliderColors = useMemo(
     () =>
       settings.cleanupEnabled
@@ -263,9 +262,8 @@ export function CleanupSection() {
               onValueChangeFinished={onSlideFinished}
               min={0}
               max={CLEANUP_INTERVALS.length - 1}
-              // steps counts intervals, not positions. Six positions span
-              // five intervals; one more would snap to seven positions and
-              // three would land between intervals, indexing past the array.
+              // steps counts intervals not positions, 6 positions span 5 intervals
+              // one more would snap to 7 and three would land between, indexing past the array
               steps={CLEANUP_INTERVALS.length - 2}
               colors={sliderColors}
               modifiers={[fillMaxWidth()]}

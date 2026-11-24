@@ -1,4 +1,4 @@
-// Vertical day wheel. Only days with notes appear, so an empty day is never selectable.
+// vertical day wheel, only days with notes appear so empty days are never selectable
 
 import { Spacing } from "@/constants/theme";
 import {
@@ -13,19 +13,19 @@ import { ScrollHint } from "@/components/read/scroll-hint";
 import { Typography } from "@/constants/typography";
 import { useTheme } from "@/hooks/use-theme";
 
-// Row = 32pt date (lineHeight 38) + 15pt count. 56 fits both.
+// row = 32pt date (lineHeight 38) + 15pt count, 56 fits both
 const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 1;
 const HINT_GAP = 8;
-// Longest label "20 May 2026" is ~185pt at 32pt; the rest is hint room.
+// longest label "20 May 2026" is ~185pt at 32pt, rest is hint room
 const WHEEL_WIDTH = 190 + 24 + HINT_GAP;
 
 export type DayScrollerProps = {
   days: NoteDay[];
-  /** The key of the day currently shown, as 'YYYY-MM-DD'. */
+  // key of currently shown day as 'YYYY-MM-DD'
   value: string;
   onChange: (key: string) => void;
-  /** Whether there is anywhere to scroll to. */
+  // whether there is anywhere to scroll to
   showHint?: boolean;
 };
 
@@ -122,7 +122,7 @@ export function DayScroller({
   );
 }
 
-/** '2026-11-16' -> '16 Nov 2026'. */
+// '2026-11-16' -> '16 Nov 2026'
 function formatDay(key: string): string {
   const [yyyy, mm, dd] = key.split("-").map(Number);
   const date = new Date(yyyy, mm - 1, dd);
@@ -131,7 +131,7 @@ function formatDay(key: string): string {
   return `${day} ${month} ${yyyy}`;
 }
 
-/** '2026-11-16' -> 'Mon'. */
+// '2026-11-16' -> 'Mon'
 function formatWeekday(key: string): string {
   const [yyyy, mm, dd] = key.split("-").map(Number);
   const date = new Date(yyyy, mm - 1, dd);
@@ -140,7 +140,7 @@ function formatWeekday(key: string): string {
 
 const styles = StyleSheet.create({
   wrap: {
-    // Fixed width: header row's flex-end pushes the wheel right to clear the logo.
+    // fixed width: header row flex-end pushes wheel right to clear the logo
     width: WHEEL_WIDTH,
     flexDirection: "row",
     alignItems: "center",

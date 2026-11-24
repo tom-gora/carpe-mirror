@@ -14,27 +14,24 @@ const (
 	settingCleanupLastRun  = "cleanup.lastRunDate"
 	settingCleanupLastZone = "cleanup.lastRunZone"
 
-	// settingNotesRevision counts the structural changes to the notes.
+	// counts changes to notes
 	settingNotesRevision = "notes.revision"
 )
 
-// Keeps the number tidy; an int64 counter would not overflow in any
-// realistic lifetime, but the number is nicer at this scale.
+// keeps the number tidy, int64 wouldnt overflow but nicer to cycle it
 const revisionResetCeiling = 1_000_000
 
 const (
 	defaultCleanupIntervalDays = 30
 	cleanupSettleDelay         = 500 * time.Millisecond
 
-	// How long a sweep waits after the shared settings were written.
-	//
-	// A sweep and a settings write can otherwise race: the sweep reads the
-	// interval stored at the moment it runs, so if it lands first it uses the
-	// OLD interval — and a user who had just raised the interval to keep
-	// more notes would lose them anyway.
+	// how long a sweep waits after shared settings were written
+	// sweep and settings write can race: sweep reads interval at the moment it runs
+	// if it lands first it uses the OLD interval and user who just raised it would lose notes anyway
 	cleanupSettingsGrace = 2 * time.Minute
 )
 
+// growing time offse for attempts, mirrors the client cleanup logic
 var validCleanupIntervals = map[int]bool{
 	1:   true,
 	7:   true,
@@ -89,7 +86,7 @@ func localDate(now time.Time) string {
 	return now.Local().Format("2006-01-02")
 }
 
-// localZone is the name of the machine's current timezone.
+// name of the machine's current timezone
 func localZone(now time.Time) string {
 	name, _ := now.Local().Zone()
 	return name
@@ -109,7 +106,7 @@ func localMidnight(now time.Time, daysAgo int) int64 {
 	).UnixMilli()
 }
 
-// runCleanup performs one daily cleanup pass.
+// run one daily cleanup pass
 func runCleanup(store *Store, now time.Time) bool {
 	settings, err := store.CleanupSettings()
 	if err != nil {
@@ -131,7 +128,7 @@ func runCleanup(store *Store, now time.Time) bool {
 		return false
 	}
 
-	// Zone mismatch: the old record is not comparable to today.
+	// zone mismatch: old record is not comparable to today
 	if !debugEnabled && lastRun == today && lastZone == zone {
 		logDebug("cleanup: not due (last run %s in %s)", lastRun, lastZone)
 		return false
@@ -169,9 +166,8 @@ func runCleanup(store *Store, now time.Time) bool {
 		marked, removed, settings.CleanupIntervalDays, settings.CleanupEnabled,
 	)
 
-	// Tick the revision only when the sweep actually changed something. The
-	// check runs every five minutes; ticking on every check would make the
-	// clients pull their whole history several times a day for nothing.
+	// tick revision only when sweep actually changed something
+	// check runs every 5 minutes, ticking on every check would make clients pull whole history for nothing
 	if marked > 0 || removed > 0 {
 		if _, err := store.BumpRevision(); err != nil {
 			log.Printf("cleanup: bump revision: %v", err)
@@ -181,14 +177,12 @@ func runCleanup(store *Store, now time.Time) bool {
 	return true
 }
 
-// The check is cheap (two settings rows); a short interval catches a
-// missed midnight, a suspended process, or a changed timezone within
-// minutes rather than at the next boot.
+// check is cheap (two settings rows), short interval catches missed midnight,
+// suspended process or changed timezone within minutes rather than at next boot
 const cleanupCheckInterval = 5 * time.Minute
 
-// scheduleCleanup checks periodically for a due cleanup pass. A pass that
-// is due shortly after the settings were written waits for the grace
-// window to pass, so it uses the new interval.
+// checks periodically for a due cleanup pass
+// pass due shortly after settings write waits for grace window so it uses the new interval
 func scheduleCleanup(srv *server, store *Store, lock *operationLock, stop <-chan struct{}) {
 	go func() {
 		ticker := time.NewTicker(cleanupCheckInterval)
@@ -219,7 +213,7 @@ func scheduleCleanup(srv *server, store *Store, lock *operationLock, stop <-chan
 	}()
 }
 
-// runStartupCleanup catches up on a sweep that was due while the server was off.
+// catches up on a sweep that was due while the server was off
 func runStartupCleanup(store *Store, now time.Time) {
 	if !runCleanup(store, now) {
 		return

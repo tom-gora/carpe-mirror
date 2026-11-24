@@ -36,7 +36,7 @@ export function ServerSection() {
       const { reloadAsync } = await import("expo-updates");
       await reloadAsync();
     } catch {
-      // address stored; next launch picks it up
+      // address is stored, next launch picks it up
     }
   }, []);
 

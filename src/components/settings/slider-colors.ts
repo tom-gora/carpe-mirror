@@ -1,15 +1,11 @@
-/**
- * The colours the cleanup slider is drawn with.
- *
- * Material 3 picks the enabled or disabled palette with a single `enabled`
- * flag, and that flag also decides whether the control responds to input —
- * so the two cannot be separated through the component's API. The disabled
- * colours are therefore put in the enabled slots; the slider stays
- * interactive either way, only the paint changes.
- *
- * A tick takes the colour of the *other* track, which is what Material 3
- * does and what makes the ticks read against whatever they sit on.
- */
+// colours the cleanup slider is drawn with
+//
+// material 3 picks enabled or disabled palette with a single flag and that flag also decides
+// if the control responds to input, so the two cant be separated through the api
+// disabled colours go into the enabled slots so slider stays interactive, only the paint changes
+//
+// a tick takes the colour of the other track, which is what material 3 does
+// makes ticks readable against whatever they sit on
 
 import {
   DisabledOpacity,
@@ -35,13 +31,9 @@ export function activeSliderColors(colors: ThemeColors): SliderColors {
   };
 }
 
-/**
- * The colours of a slider that looks inactive but still responds.
- *
- * Material 3's disabled slider: `onSurface` at 38% for the thumb and the
- * filled part of the track, at 12% for the rest. Resolved against the
- * background, because a native control paints an opaque colour.
- */
+// colours for a slider that looks inactive but still responds
+// material 3 disabled: onSurface at 38% for thumb and filled track, 12% for the rest
+// resolved against background because a native control paints opaque
 export function inactiveSliderColors(colors: ThemeColors): SliderColors {
   const background = colors.background;
 
@@ -52,11 +44,9 @@ export function inactiveSliderColors(colors: ThemeColors): SliderColors {
     thumbColor: strong,
     activeTrackColor: strong,
     inactiveTrackColor: weak,
-    // A tick on the filled track takes the weaker colour, so that it reads
-    // against the fill it sits on.
+    // tick on filled track takes weaker colour so it reads against the fill
     activeTickColor: weak,
-    // A tick on the empty track takes the stronger colour, so that it reads
-    // against that.
+    // tick on empty track takes stronger colour so it reads against that
     inactiveTickColor: strong,
   };
 }

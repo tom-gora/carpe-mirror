@@ -1,5 +1,4 @@
-/** Wraps @appcitor/react-native-voice-to-text. On END, calls onTranscript with the recognised text. */
-
+// wraps @appcitor/react-native-voice-to-text, on END calls onTranscript with the recognised text
 import {
   addEventListener,
   destroy,
@@ -19,7 +18,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
-import { MicIcon, StopIcon } from "@/components/icons";
+import { MicIcon, StopIcon } from "@/components/recorder-icons";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { Typography } from "@/constants/typography";
@@ -31,7 +30,8 @@ const DOT_FRAMES = [".", "..", "..."];
 const DOT_TICK_MS = 400;
 const PULSE_MS = 900;
 
-// Lib says these codes mean "nothing recognised", not a failure.
+// per lib docs these codes mean "nothing recognised", not a failure (i.e. silence recorded)
+// signal to close silently and restore base ui, would be noisy and annoying to bother user
 const SPEECH_ERROR_NO_MATCH = 7;
 const SPEECH_ERROR_TIMEOUT = 6;
 
@@ -48,13 +48,12 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Latest transcript from PARTIAL_RESULTS/RESULTS; read once on END.
+  // latest transcript from PARTIAL_RESULTS/RESULTS, read once on END
   const latestTranscriptRef = useRef<string>("");
 
   const [dotIndex, setDotIndex] = useState(0);
 
-  // Mirror onTranscript so the event handlers below can read the latest
-  // callback without re-subscribing.
+  // mirror onTranscript in a ref so event handlers can read latest callback without re-subscribing
   const onTranscriptRef = useRef(onTranscript);
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
@@ -178,7 +177,7 @@ export function SpeechRecorder({ onTranscript }: SpeechRecorderProps) {
       return;
     }
 
-    // Pre-flight: bail if the device can't recognise at all.
+    // bail early if device cant recognise at all
     const available = await isRecognitionAvailable().catch(() => false);
     if (!available) {
       setErrorMessage("Speech recognition is not available on this device.");

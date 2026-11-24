@@ -1,11 +1,11 @@
-/** Static up/down chevron hint for the day wheel. Iconify "mdi:unfold-more-horizontal". */
+// static up/down chevron hint for the day wheel, iconify "mdi:unfold-more-horizontal"
 
 import Svg, { Path } from "react-native-svg";
 
 export type ScrollHintProps = {
-  /** Edge length in points. */
+  // edge length in points
   size?: number;
-  /** Fill colour. */
+  // fill colour
   color: string;
 };
 

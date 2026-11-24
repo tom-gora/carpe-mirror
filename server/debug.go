@@ -2,12 +2,10 @@ package main
 
 import "log"
 
-// debugEnabled is set from the command line (--debug). When it is off, the
-// server logs only one line per request; when it is on, it also logs the
-// details of what happened.
+// set from --debug flag, off = one line per request, on = also logs event details
 var debugEnabled bool
 
-// logDebug logs an event only when debug logging is on.
+// logs an event only when debug logging is on
 func logDebug(format string, args ...any) {
 	if !debugEnabled {
 		return

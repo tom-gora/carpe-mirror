@@ -1,4 +1,4 @@
-// wraps View to assign theme prop correctly, as grabbed by a hook
+// wraps View to pass down theme prop correctly, as grabbed by a hook
 import { View, type ViewProps } from "react-native";
 
 import { ThemeColor } from "@/constants/theme";

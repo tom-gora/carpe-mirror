@@ -20,12 +20,11 @@ type server struct {
 	hub   *hub
 	op    operationLock
 
-	// A sweep inside the grace window after a settings write waits, so it
-	// uses the new interval rather than the one it is replacing.
+	// sweep inside the grace window after a settings write waits
+	// so it uses the new interval rather than the one being replaced
 	lastSettingsWrite atomic.Int64
 
-	// Sweep hold for the seed script: pauses the sweep without touching the
-	// cleanup settings.
+	// sweep hold for the seed script, pauses sweep without touching cleanup settings
 	sweepHoldUntil atomic.Int64
 }
 
@@ -41,8 +40,7 @@ func (s *server) settingsJustWritten(now time.Time) bool {
 	return now.Sub(time.UnixMilli(last)) < cleanupSettingsGrace
 }
 
-// Used by the seed script: a sweep in the middle of seeding would delete the
-// notes as they go in.
+// used by the seed script, a sweep mid-seeding would delete notes as they go in
 func (s *server) holdSweeps(now time.Time, forHowLong time.Duration) {
 	s.sweepHoldUntil.Store(now.Add(forHowLong).UnixMilli())
 }
@@ -85,8 +83,7 @@ func mustJSON(v any) []byte {
 	return b
 }
 
-// The write id is opaque to the server; it is only carried so the writer
-// can recognise its own broadcast.
+// write id is opaque to the server, only carried so the writer can recognise its own broadcast
 func parseWriteID(body []byte) string {
 	var envelope struct {
 		WriteID string `json:"writeId"`
@@ -113,10 +110,8 @@ func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settings)
 }
 
-// PUT /settings: stores the shared cleanup configuration and pushes the new
-// values to the other clients. Deliberately does NOT run a cleanup — the
-// cleanup is driven by the date, and a settings write must never cause a
-// sweep.
+// PUT /settings: stores shared cleanup config and pushes new values to other clients
+// deliberately does NOT run a cleanup, settings write must never cause a sweep
 func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
@@ -151,9 +146,8 @@ func (s *server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settings)
 }
 
-// GET /notes?from=<ms>&to=<ms>: returns the live and deleted notes in the
-// window plus the current revision. Deleted notes travel too: without
-// them a stale client would keep showing a note the server has removed.
+// GET /notes?from=<ms>&to=<ms>: returns live and deleted notes in window plus current revision
+// deleted notes travel too, without them a stale client would keep showing removed notes
 func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	from, err := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
 	if err != nil {
@@ -191,8 +185,7 @@ func (s *server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 
 	logDebug("listed %d live and %d deleted note(s) in [%d, %d)", len(live), len(deleted), from, to)
 
-	// The revision, so the client can tell whether anything structural has
-	// happened since it last looked.
+	// revision so client can tell if anything structural happened since it last looked
 	s.op.Lock()
 	revision, err := s.store.CurrentRevision()
 	s.op.Unlock()
@@ -222,8 +215,8 @@ type noteWrite struct {
 	WriteID string `json:"writeId,omitempty"`
 }
 
-// POST /notes: stores the note (idempotent by id), bumps the revision, and
-// broadcasts. A deleted note refuses the write with 409 — the deletion wins.
+// POST /notes: stores note (idempotent by id), bumps revision, broadcasts
+// a deleted note refuses the write with 409, deletion wins
 func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	var write noteWrite
 	if err := json.NewDecoder(r.Body).Decode(&write); err != nil {
@@ -268,8 +261,8 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 
 	s.hub.broadcast(Event{Type: EventDataChanged, WriteID: write.WriteID})
 
-	// The revision goes back with the write so the client that made it can
-	// record it and not pull everything because of its own write.
+	// revision goes back with the write so the client that made it can record it
+	// and not pull everything because of its own write
 	writeJSON(w, http.StatusOK, noteWriteResponse{Note: stored, Revision: revision})
 }
 
@@ -278,8 +271,8 @@ type noteWriteResponse struct {
 	Revision int64 `json:"revision"`
 }
 
-// DELETE /notes/{id}: marks the note deleted; the row stays with its body
-// so the deletion is a fact the server can report.
+// DELETE /notes/{id}: marks note deleted, row stays with its body
+// so the deletion is a fact the server can report
 func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
@@ -317,15 +310,10 @@ func (s *server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleHoldSweeps stops the server from sweeping for a while.
-//
-// The body is {"seconds": 300}. It exists for the seeding script, which
-// writes a long history through the API and would otherwise have the
-// cleanup delete the notes as they go in.
-//
-// It deliberately does not touch the cleanup settings. The seed must not have
-// to switch the cleanup off and on again, because that would change the very
-// setting the user is testing.
+// POST /cleanup/hold: stops server from sweeping for a while
+// body is {"seconds": 300}, exists for the seeding script so cleanup
+// doesnt delete notes as they are being written in
+// doesnt touch cleanup settings so the seed doesnt have to toggle them
 func (s *server) handleHoldSweeps(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
@@ -358,7 +346,7 @@ func (s *server) handleHoldSweeps(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// Personal LAN tool; cross-origin connections are expected.
+		// personal lan tool, cross-origin connections are expected
 		InsecureSkipVerify: true,
 	})
 	if err != nil {

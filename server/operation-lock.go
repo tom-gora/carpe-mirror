@@ -2,7 +2,7 @@ package main
 
 import "sync"
 
-// operationLock serializes cleanup and note database work on this server.
+// serializes cleanup and note db work on this server
 type operationLock struct {
 	mu sync.Mutex
 }

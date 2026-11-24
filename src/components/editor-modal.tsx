@@ -1,4 +1,5 @@
-/** Material 3 single-field editor. Owns its draft text + busy/error UI; the parent's `apply` runs the save flow and throws to surface errors. */
+// material 3 single field editor, owns draft text + busy/error ui
+// parent's apply runs the save flow and throws to surface errors inline
 
 import { useState } from "react";
 
@@ -32,12 +33,12 @@ export type EditorModalProps = {
   initialValue: string;
   placeholder?: string;
   confirmLabel?: string;
-  /** Runs the parent's verify-and-save flow. Throw to surface an error inline; resolve to dismiss. */
+  // runs parent's verify-and-save flow, throw to show error inline, resolve to dismiss
   apply: (next: string) => Promise<void>;
   onDismiss: () => void;
 };
 
-// Material 3 dialog metrics. 28dp is the spec value for the Dialog's elevated surface container.
+// material 3 dialog metrics, 28dp is the spec value for elevated surface container
 const DIALOG_CORNER_RADIUS = 28;
 const DIALOG_PADDING = 24;
 const CONTENT_GAP = 16;
@@ -53,14 +54,13 @@ export function EditorModal({
   onDismiss,
 }: EditorModalProps) {
   const { scheme } = useThemeContext();
-  // Native state backs the Compose text field; React text mirrors it for the dirty check, busy label, and apply payload.
+  // native state backs the compose text field, react text mirrors it for dirty check and apply payload
   const nativeText = useNativeState(initialValue);
   const [text, setText] = useState(initialValue);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Draft is initialised from initialValue on mount. The parent remounts
-  // on each open, so a fresh draft comes for free.
+  // draft inits from initialValue on mount, parent remounts on each open so fresh draft comes for free
   const dirty = text.trim() !== initialValue.trim();
 
   const onCancel = () => {
@@ -126,7 +126,7 @@ export function EditorModal({
               }}
               modifiers={[fillMaxWidth()]}
               colors={{
-                // Transparent so the dialog surface shows through; only the bottom indicator line stays visible.
+                // transparent so dialog surface shows through, only the bottom indicator line stays
                 focusedContainerColor: "transparent",
                 unfocusedContainerColor: "transparent",
                 disabledContainerColor: "transparent",

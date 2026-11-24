@@ -6,7 +6,7 @@ import { LAYER_HEADER_VIGNETTE_ZINDEX } from "@/constants/layers";
 import { HEADER_VIGNETTE_HEIGHT } from "@/constants/layout";
 import { useTheme } from "@/hooks/use-theme";
 
-// helper to convert colors as they come from the api to a simple hex string format
+// convert hex color from the api to rgba for the gradient alpha fade
 function hexToRgba(hex: string, alpha: number): string {
   const h = hex.replace("#", "");
   const full =
@@ -27,7 +27,7 @@ export function HeaderVignette({
   top = 0,
   height = HEADER_VIGNETTE_HEIGHT,
 }: {
-  // offset this much
+  // push down by this much
   top?: number;
   height?: number;
 }) {

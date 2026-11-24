@@ -1,3 +1,4 @@
+// wires the sync logic to the ui
 import {
   createContext,
   useCallback,
@@ -25,9 +26,9 @@ type SyncContextValue = {
   onSettingsChanged: (
     listener: (settings: CleanupSettings) => void,
   ) => () => void;
-  /** Read screen sets this while focused; gates the day-list check. */
+  // read screen sets this while focused to gate the day-list check
   setWantsDayCheck: (wants: boolean) => void;
-  /** Pulls the whole history when the local day list lags the server's. */
+  // pulls full history when local day list lags the server
   checkDayList: () => void;
 };
 
@@ -59,19 +60,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     });
   }, [notify]);
 
-  // Mirror the latest syncNow so the WebSocket callback can read it without
-  // re-creating the socket on every render.
+  // mirror latest syncNow in a ref so the websocket callback can read it
+  // without re-creating the socket on every render
   const syncNowRef = useRef(syncNow);
   useEffect(() => {
     syncNowRef.current = syncNow;
   }, [syncNow]);
 
-  // Read screen flips this while focused; the WebSocket callback reads it
-  // without re-subscribing.
+  // read screen flips this while focused, websocket callback reads it without re-subscribing
   const dayCheckWantedRef = useRef(false);
 
-  // Debounced day-list check: a burst of N broadcasts triggers one full pull,
-  // not N.
+  // debounced day-list check - burst of N broadcasts only triggers one pull not N
   const dayCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -105,8 +104,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           }, 500);
         }
       },
-      // Settings events must NOT trigger a sync — a sync runs cleanup, and
-      // touching the slider must never trigger a sweep.
+      // settings events must NOT trigger a sync - sync runs cleanup and
+      // touching the slider must never kick off a sweep
       (settings: CleanupSettings, writeId: string) => {
         if (isOwnSettingsEvent(writeId)) {
           debug("sync", "settings change was our own write, ignoring");
@@ -125,8 +124,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         debug("sync", "trigger: app foregrounded");
-        // sync() runs cleanup before pulling, so a cleanup that came due
-        // while backgrounded is handled in the same pass.
+        // sync() runs cleanup before pull so anything that came due while backgrounded gets handled
         syncNowRef.current();
       }
     });
@@ -141,7 +139,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [notify, notifySettings]);
 
-  // App start: full sweep to repopulate the cache from the server.
+  // app start full sweep to repopulate cache from server
   useEffect(() => {
     debug("sync", "trigger: app start");
     void runSync("all").then((result) => {
@@ -193,7 +191,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Returns no-ops outside a SyncProvider, so a screen can call it without caring whether the provider is mounted. */
+// returns no-ops outside a SyncProvider so screens can call it without caring if provider is mounted
 export function useSync(): SyncContextValue {
   const context = useContext(SyncContext);
   if (context) return context;
