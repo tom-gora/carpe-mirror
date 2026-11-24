@@ -1,7 +1,7 @@
 // wrapping expo provided sqlite driver
 import * as SQLite from "expo-sqlite";
 
-import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/local-time";
+import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/device-time";
 import {
   CLEANUP_LAST_RUN_KEY,
   CLEANUP_LAST_ZONE_KEY,

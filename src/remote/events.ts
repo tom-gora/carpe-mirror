@@ -1,10 +1,10 @@
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
+import { debug } from "@/log/debug";
 // TODO: comments
-import { eventsUrl } from "@/data/remote";
-import type { CleanupSettings } from "@/data/settings";
+import { eventsUrl } from "@/remote/api";
+import type { CleanupSettings } from "@/remote/synced-settings";
 
-// Quick retries at first (server restart during dev); settles into a slow
+// quick retries at first (server restart during dev); settles into a slow
 // idle retry. The socket is only a push channel — long offline is fine.
 const RECONNECT_DELAYS = [
   1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 180_000,

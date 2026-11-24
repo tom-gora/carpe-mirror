@@ -1,8 +1,14 @@
+// NOTE: I repeat it throughout the code, the soft delete mechanism is there,
+// as I was expecting the school might require standard deletion, but it is not implemented
+// for the user to use in the end. Is just there to be available.
+//
+
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
-import { noteSettingsWrite } from "@/data/own-poke";
-import { getServerUrl, type CleanupSettings } from "@/data/settings";
-import { newWriteId } from "@/data/write-id";
+import { debug } from "@/log/debug";
+import { noteSettingsWrite } from "@/remote/skip-own";
+import { getServerUrl } from "@/data/settings";
+import type { CleanupSettings } from "@/remote/synced-settings";
+import { newWriteId } from "@/remote/write-id";
 
 export type RemoteNote = {
   id: string;
@@ -11,15 +17,14 @@ export type RemoteNote = {
   deleted?: boolean;
 };
 
-/** What GET /notes returns. */
+// type for what GET /notes returns
 export type RemoteNoteList = {
   notes: RemoteNote[];
   deleted: RemoteNote[];
-  /** Server's structural-change counter. */
   revision?: number;
 };
 
-/** The baked-in server URL, e.g. "http://10.0.2.2:8080". */
+// get default url baked in .env
 export function defaultApiUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
@@ -31,27 +36,27 @@ export function defaultApiUrl(): string {
 
 let resolvedUrl: string | null = null;
 
-/** Local override or baked-in build URL. Cached; forgetApiUrl() drops the cache. */
+// async decision maker: use local override or if getter rejects use the baked-in from above function
 export async function apiUrl(): Promise<string> {
   if (resolvedUrl !== null) return resolvedUrl;
   resolvedUrl = (await getServerUrl()) ?? defaultApiUrl();
   return resolvedUrl;
 }
 
-/** Drops the cached server URL, so the next request re-reads the override. */
+// null the in-memory cached so we need to determine apiUurl() again
 export function forgetApiUrl(): void {
   resolvedUrl = null;
 }
 
-/** WebSocket URL for the server's event stream, or '' when no server is configured. */
+// websocket URL for  events or '' when no server is configured
 export async function eventsUrl(): Promise<string> {
   const base = await apiUrl();
-  // veeeeery basic validation working for my vps. must be https protocol and replace to "ws"
+  // veeeeery basic validation working for my vps. must be http(s) and swap to ws
   if (!/^https?:\/\//.test(base)) return "";
   return base.replace(/^http/, "ws") + "/events";
 }
 
-/** Fetches the shared cleanup configuration. */
+// fetch cleanup config
 export async function fetchSettings(): Promise<CleanupSettings | null> {
   const base = await apiUrl();
   if (!base) return null;
@@ -66,6 +71,7 @@ export async function fetchSettings(): Promise<CleanupSettings | null> {
   }
 }
 
+// push settings up to propagate
 export async function putSettings(
   settings: CleanupSettings,
 ): Promise<CleanupSettings | null> {
@@ -89,6 +95,8 @@ export async function putSettings(
   }
 }
 
+// as name implies. like local getter but fetching from endpoint wrapped in a PRomise
+// scoped by days range (epoch timestamps)
 export async function fetchNotes(
   from: number,
   to: number,
@@ -125,6 +133,7 @@ export async function fetchNotes(
   }
 }
 
+// post note to the server using rest. maing a promise and handling outcomes
 export async function postNote(
   note: RemoteNote,
   writeId: string,
@@ -148,13 +157,15 @@ export async function postNote(
       }),
     });
 
+    // if this one  has been deleted ie. by another client and server has this state. responds with 409
     if (response.status === 409) {
       debug("remote", "note is deleted on the server", { id: note.id });
       return { accepted: false, deleted: true, revision: 0 };
     }
 
+    // if failed on server
     if (!response.ok) {
-      debug("remote", "post note failed", {
+      debug("remote", "post note failed on server", {
         status: response.status,
         id: note.id,
       });
@@ -176,7 +187,8 @@ export async function postNote(
       revision: written.revision ?? 0,
     };
   } catch (error) {
-    debug("remote", "post note errored", {
+    // if failed locally
+    debug("remote", "post note failed on client", {
       id: note.id,
       error: String(error),
     });
@@ -184,13 +196,15 @@ export async function postNote(
   }
 }
 
+// unused but present creating promise calling a deletion task
 export async function deleteNote(id: string): Promise<boolean> {
   const base = await apiUrl();
   if (!base) return false;
   return deleteNoteFrom(base, id);
 }
 
-/** `postNote` against an explicit base URL. */
+// push note to a specific URL. needed when swapping to a new url, when new one has been verified
+// to explicitly push last state of notes to the old one before the db reset and url swap
 export async function postNoteTo(
   base: string,
   note: RemoteNote,
@@ -232,7 +246,7 @@ export async function postNoteTo(
   }
 }
 
-/** `deleteNote` against an explicit base URL. */
+// like above but deletion work
 export async function deleteNoteFrom(
   base: string,
   id: string,
@@ -246,7 +260,8 @@ export async function deleteNoteFrom(
   }
 }
 
-/** Hits `{candidate}/health` directly (not through the configured server) to confirm a candidate answers. Throws with the candidate name on failure. */
+// candidate is the new url provided through settings ui. before we commence any busy work of making sure state is synced
+// and swap to the new url FIRST go and hit the dedicated /health endpoint to confirm a server is running there and responding
 export async function verifyConnection(candidate: string): Promise<void> {
   const health = `${candidate.replace(/\/+$/, "")}/health`;
 

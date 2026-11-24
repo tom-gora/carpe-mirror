@@ -24,7 +24,7 @@ import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { Typography } from "@/constants/typography";
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
+import { debug } from "@/log/debug";
 import { useTheme } from "@/hooks/use-theme";
 
 const DOT_FRAMES = [".", "..", "..."];

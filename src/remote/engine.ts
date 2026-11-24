@@ -1,7 +1,13 @@
+// NOTE: I repeat it throughout the code, the soft delete mechanism is there,
+// as I was expecting the school might require standard deletion, but it is not implemented
+// for the user to use in the end. Is just there to be available.
+//
+
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
+import { debug } from "@/log/debug";
+// get in notes module functions
 import {
-  daySpanOf,
+  getDaysRange,
   listDaysWithNotes,
   listNotesForDay,
   listUnsyncedNotes,
@@ -10,26 +16,25 @@ import {
   markSynced,
   upsertNotes,
 } from "@/data/notes";
-import { withOperationLock } from "@/data/operation-lock";
-import { notePush } from "@/data/own-poke";
+// pull in the wrapper ensures cleanup does not run in conflict with sync
+import { runAsyncWorkInSequence } from "@/remote/safe-scheduler";
+import { notePush } from "@/remote/skip-own";
 import {
   deleteNote,
   deleteNoteFrom,
   fetchNotes,
-  fetchSettings,
   postNote,
   postNoteTo,
-} from "@/data/remote";
+} from "@/remote/api";
 import {
   getNotesRevision,
-  setCleanupSettings,
   setNotesRevision,
-  type CleanupSettings,
 } from "@/data/settings";
-import { performCleanup } from "@/sync/cleanup";
-import { newWriteId } from "@/data/write-id";
+import { refreshSettings } from "@/remote/synced-settings";
+import { performCleanup } from "@/remote/cleanup";
+import { newWriteId } from "@/remote/write-id";
 
-/** One sync pass result. `changed` is what the UI listens for. */
+// one sync pass result. changed is what the UI listens for
 export type SyncResult = {
   changed: boolean;
   pushed: number;
@@ -37,12 +42,14 @@ export type SyncResult = {
   deleted: number;
 };
 
-/** Window of the server's data this pass looks at. */
+// window of the server's data this pass looks at
 export type SyncScope = "today" | "all";
 
-export { isOwnNoteEvent } from "@/data/own-poke";
+export { isOwnNoteEvent } from "@/remote/skip-own";
 
-/** Pushes every unsynced row. Live → POST; deleted → DELETE. The deleted flag travels as a flag, not as an absence — that's what keeps a stale client from undoing a deletion. */
+// push every unsynced row. live → POST, deleted → DELETE.
+// the deleted flag travels as a flag not as an absence — that's what
+// keeps a stale client from undoing a deletion
 async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   const pending = await listUnsyncedNotes();
   if (pending.length === 0) {
@@ -75,8 +82,8 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
       deletedRemotely.push(note.id);
     }
 
-    // Record the server's revision so this client's own write doesn't look
-    // like a change it missed.
+    // record the server's revision so this client's own write doesn't look
+    // like a change it missed
     if (result.revision > 0) {
       await setNotesRevision(result.revision);
     }
@@ -102,7 +109,8 @@ async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   };
 }
 
-/** Pulls notes from the server and merges them. Live + deleted rows both upserted; the deleted flag overwrites a live local copy. */
+// pull notes from the server and merge them. live + deleted rows both
+// upserted; the deleted flag overwrites a live local copy
 async function pull(scope: SyncScope): Promise<{
   changed: boolean;
   pulled: number;
@@ -162,7 +170,7 @@ async function pull(scope: SyncScope): Promise<{
   };
 }
 
-// `'all'` uses now rather than end-of-day so a future-dated note can't sneak in.
+// 'all' uses now rather than end-of-day so a future-dated note can't sneak in
 function pullWindow(scope: SyncScope): { from: number; to: number } {
   if (scope === "all") {
     return { from: 0, to: Date.now() };
@@ -175,7 +183,9 @@ async function countNotesBetween(from: number, to: number): Promise<number> {
   return notes.length;
 }
 
-/** Re-pushes local notes the server doesn't have at all. `synced` only proves one-time acceptance; a note missing from a restored server DB would sit marked forever. A note in the server's deleted list is not an orphan. */
+// re-push local notes the server doesn't have at all. synced only proves
+// one-time acceptance; a note missing from a restored server DB would sit
+// marked forever. a note in the server's deleted list is not an orphan
 async function repushOrphans(
   scope: SyncScope,
   serverIds: Set<string>,
@@ -215,7 +225,8 @@ async function repushOrphans(
   return restored;
 }
 
-/** One pass: settings → cleanup → push → pull → orphan-repair. Single-flight via inFlight; never throws. */
+// one pass: settings → cleanup → push → pull → orphan-repair.
+// single-flight via inFlight. never throws
 let inFlight: Promise<SyncResult> | null = null;
 
 export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
@@ -223,8 +234,8 @@ export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
 
   debug("sync", `start (${scope})`);
 
-  inFlight = withOperationLock(async () => {
-    // Settings first so a changed interval applies to the cleanup below.
+  inFlight = runAsyncWorkInSequence(async () => {
+    // settings first so a changed interval applies to the cleanup below
     const settings = await refreshSettings();
     if (settings) {
       debug("sync", "settings", {
@@ -235,9 +246,9 @@ export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
       debug("sync", "settings unavailable, using cached values");
     }
 
-    // Cleanup before the pull so a past-cutoff note is hidden locally even
-    // when the server still sends it. Lock is already held — re-taking it
-    // would deadlock.
+    // cleanup before the pull so a past-cutoff note is hidden locally even
+    // when the server still sends it. lock is already held — re-taking it
+    // would deadlock
     const cleanup = await performCleanup();
 
     const result = await runSync(scope);
@@ -252,13 +263,6 @@ export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
   });
 
   return inFlight;
-}
-
-export async function refreshSettings(): Promise<CleanupSettings | null> {
-  const settings = await fetchSettings();
-  if (!settings) return null;
-  await setCleanupSettings(settings);
-  return settings;
 }
 
 async function runSync(scope: SyncScope): Promise<SyncResult> {
@@ -279,10 +283,12 @@ async function runSync(scope: SyncScope): Promise<SyncResult> {
   }
 }
 
-/** Full pull when the server's revision differs from the cached one. Inequality, not "ahead", because a server reset drops the revision backwards. Returns null when nothing changed or the check failed. */
+// full pull when the server revision differs from the cached one. inequality
+// not "ahead" because a server reset drops the revision backwards.
+// returns null when nothing changed or the check failed
 export async function checkDayList(): Promise<SyncResult | null> {
   try {
-    const localDays = daySpanOf(await listDaysWithNotes());
+    const localDays = getDaysRange(await listDaysWithNotes());
 
     const pulled = await pull("today");
     const cached = await getNotesRevision();
@@ -299,13 +305,13 @@ export async function checkDayList(): Promise<SyncResult | null> {
     const full = await pull("all");
     const restored = await repushOrphans("all", full.serverIds);
 
-    // If the server was reset, the revision can go backwards — follow it.
+    // if the server was reset, the revision can go backwards — follow it
     await setNotesRevision(full.revision);
 
-    // A pull can add a day and remove another, leaving the note count the
+    // a pull can add a day and remove another, leaving the note count the
     // same — the wheel would then keep showing the old days even though
-    // nothing looked "changed".
-    const after = daySpanOf(await listDaysWithNotes());
+    // nothing looked "changed"
+    const after = getDaysRange(await listDaysWithNotes());
     const daysChanged =
       after === null ||
       after.newest !== localDays?.newest ||
@@ -323,7 +329,8 @@ export async function checkDayList(): Promise<SyncResult | null> {
   }
 }
 
-/** Pushes pending local writes to a specific server URL. Throws on failure. */
+// push pending local notes to a specific URL. needed when swapping to a new url, when new one has been verified
+// to explicitly push last state of notes to the old one before the reset and swap
 export async function pushOnlyTo(base: string): Promise<{ pushed: number }> {
   const pending = await listUnsyncedNotes();
   if (pending.length === 0) return { pushed: 0 };

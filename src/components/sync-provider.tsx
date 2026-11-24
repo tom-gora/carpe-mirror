@@ -9,12 +9,15 @@ import {
 import { AppState } from "react-native";
 
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
-import { createEventsClient } from "@/data/events";
-import { isOwnNoteEvent, isOwnSettingsEvent } from "@/data/own-poke";
-import { setCleanupSettings, type CleanupSettings } from "@/data/settings";
-import { checkDayList, sync as runSync } from "@/data/sync";
-import { scheduleCleanup } from "@/sync/cleanup";
+import { debug } from "@/log/debug";
+import { createEventsClient } from "@/remote/events";
+import { isOwnNoteEvent, isOwnSettingsEvent } from "@/remote/skip-own";
+import {
+  setCleanupSettings,
+  type CleanupSettings,
+} from "@/remote/synced-settings";
+import { checkDayList, sync as runSync } from "@/remote/engine";
+import { scheduleCleanup } from "@/remote/cleanup";
 
 type SyncContextValue = {
   syncNow: () => void;

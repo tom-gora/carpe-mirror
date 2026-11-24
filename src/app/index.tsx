@@ -37,7 +37,7 @@ import {
   type Note,
 } from "@/data/notes";
 // simple logger for all custom logic without filtering logcat
-import { debug } from "@/data/debug";
+import { debug } from "@/log/debug";
 // get keyboard state as boolean to shift layout dynamically here precisely as I need
 import { useKeyboardVisible } from "@/hooks/use-keyboard-visible";
 // and dynamic theme getter hook

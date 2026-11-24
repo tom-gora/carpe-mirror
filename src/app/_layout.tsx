@@ -25,7 +25,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 // logo is absolutely floating and fixed with constants + set spacing pixel values
 // doign simple layout basics work without pulling in tailind or anything like that
 // DO NOT want tailwind if making app look android-material-you-native looking
-import { BrandSpace, Spacing } from "@/constants/theme";
+import { BrandSpace } from "@/constants/theme";
 // Layering using fixed constant dedicated Z-INDEXES
 import { LAYER_LOGO_ZINDEX } from "@/constants/layers";
 

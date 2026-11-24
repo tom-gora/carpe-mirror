@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { EditorModal } from "@/components/editor-modal";
 import { ValueRow } from "@/components/value-row";
 import { clearAllNotes } from "@/data/notes";
-import { defaultApiUrl, forgetApiUrl, verifyConnection } from "@/data/remote";
+import { defaultApiUrl, forgetApiUrl, verifyConnection } from "@/remote/api";
 import {
   clearSyncBookkeeping,
   getServerUrl,
   setServerUrl,
 } from "@/data/settings";
-import { pushOnlyTo } from "@/data/sync";
+import { pushOnlyTo } from "@/remote/engine";
 
 export function ServerSection() {
   const [saved, setSaved] = useState<string | null>(null);

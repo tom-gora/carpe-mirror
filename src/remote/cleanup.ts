@@ -1,15 +1,15 @@
 // simple logger for all custom logic without filtering logcat
-import { debug, debugEnabled } from "@/data/debug";
-import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/local-time";
+import { debug, debugEnabled } from "@/log/debug";
+import { getDeviceLocalDate, getDeviceTimeZone } from "@/data/device-time";
 import { deleteMarkedBefore, markNotesOlderThan } from "@/data/notes";
-import { withOperationLock } from "@/data/operation-lock";
+import { runAsyncWorkInSequence } from "@/remote/safe-scheduler";
 import {
   getCleanupLastRunDate,
   getCleanupLastRunZone,
-  getCleanupSettings,
   setCleanupLastRunDate,
   setCleanupLastRunZone,
 } from "@/data/settings";
+import { getCleanupSettings } from "@/remote/synced-settings";
 
 export const CLEANUP_SETTLE_MS = 500;
 
@@ -114,7 +114,7 @@ export async function performCleanup(
 export async function runCleanupWithLock(
   now: Date = new Date(),
 ): Promise<CleanupResult> {
-  return withOperationLock(() => performCleanup(now));
+  return runAsyncWorkInSequence(() => performCleanup(now));
 }
 
 export function scheduleCleanup(onChanged?: () => void): () => void {
