@@ -64,17 +64,11 @@ cd server
 go run . --port 8080 --db-file-name notes.db
 ```
 
-Or with the justfile from the repo root:
-
-```bash
-just server
-```
-
-| Flag | Env var | Default |
-|---|---|---|
-| `--port` | `PORT` | `8080` |
-| `--db-file-name` | `DB_PATH` | `notes.db` |
-| `--debug` | — | off |
+| Flag | Default |
+|---|---|
+| `--port` | `8080` |
+| `--db-file-name` | `notes.db` |
+| `--debug` | off |
 
 `--debug` enables verbose request logging and makes cleanup always treat itself as due (executing without waiting for midnight), useful when testing the cleanup flow.
 
@@ -82,24 +76,23 @@ ______________________________________________________________________
 
 ## The client app
 
-Needs a development build (not Expo Go) because of the native modules (`expo-sqlite`, `@appcitor/react-native-voice-to-text`).
+Needs a development build (not Expo Go) because using packages wrapping native kotlin code.
 
-Set the server address in `.env`:
-
-```
-EXPO_PUBLIC_API_URL=http://10.0.2.2:8080   # emulator
-EXPO_PUBLIC_API_URL=http://192.168.x.x:8080 # physical device on LAN
-```
-
-Then:
+- JDK 17 required
+- Gradle 9 with the Expo-pinned
 
 ```bash
-just app-dev
-# or with debug logging and cleanup always due:
-just app-dev --debug
-```
+# correct java in path
+export JAVA_HOME=<path-to-java-17-openjdk>
+export PATH="$JAVA_HOME/bin:$PATH"
+# can be set in .env
+export EXPO_PUBLIC_API_URL=http://10.0.2.2:8080
+export EXPO_PUBLIC_DEBUG=0
 
-A release build ships with **no baked-in URL**. The address is set per device in Settings → Server after install.
+npx expo prebuild --platform android --no-install
+
+npx expo run:android --variant debug --port 8081
+```
 
 NOTE: url can be always changed in the UI settings and is stored locally on the db to persist.
 
@@ -107,16 +100,26 @@ ______________________________________________________________________
 
 ## Building an APK
 
-```bash
-just build-android
-```
-
-Requires JDK 17 — Gradle 9 with the Expo-pinned Android plugin cannot read class files from a newer JDK. Produces `./build/carpe-release.apk`, signed with the debug key. Good enough to sideload, not for the Play Store.
-
-arm64-v8a only by default. Pass an architecture to change it:
+Same java requirements.
 
 ```bash
-just build-android x86_64
+# correct java in path
+export JAVA_HOME=<path-to-java-17-openjdk>
+export PATH="$JAVA_HOME/bin:$PATH"
+# can be set in .env
+export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://10.0.2.2:8080}"
+
+# prebuild if android dir not present with all the build cache
+if [ ! -d android ]; then
+    npx expo prebuild --platform android --no-install
+fi
+
+# arm64-v8a for arm/ x86_64 for emulator
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+
+# if success copy apk up into the dir tree
+mkdir -p build && \
+cp android/app/build/outputs/apk/release/app-release.apk build/carpe-release.apk
 ```
 
 ______________________________________________________________________
@@ -125,7 +128,7 @@ ______________________________________________________________________
 
 Android only. No iOS, no web build. Intentional tight scope due to minimal school requirements (personally, if I build a web client, it will not be using react)
 
-One user, no auth, personal LAN use. The WebSocket endpoint accepts any origin. Do not expose to the internet or at least put behind a proxy.
+One user, no auth, personal project. The WebSocket endpoint accepts any origin. Do not expose to the internet or at least put behind a proxy. TODO: could be secured even with a public-private key or some other verification.
 
 The per-note soft-delete mechanism exists as I was expecting full crud will be required by school, but eventually not implemented on the front as it was going against the app philosophy. Only scheduled cleanup.
 
