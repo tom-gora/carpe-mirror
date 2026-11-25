@@ -1,6 +1,8 @@
+<br>
 <center>
 <img src="./assets/repo/logo.svg" alt="Carpe logo" width="240">
-</center><br><br>
+</center>
+<br>
 
 # Carpe
 
