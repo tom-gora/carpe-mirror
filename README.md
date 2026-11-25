@@ -1,17 +1,8 @@
-<div style="text-align:center;">  
+<center>
+<img src="./assets/repo/logo.svg" alt="Carpe logo" width="240">
+</center><br><br>
 
 # Carpe
-
-</div>
-
-<div style="display: flex; justify-content:center; ">  
-
-<div style="width:30%">  
-
-![Logo](./assets/repo/logo.svg)
-
-</div>
-</div>
 
 A small personal interstitial journal for Android.
 
