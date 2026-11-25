@@ -12,8 +12,9 @@ The idea is simple: capture a thought the moment it happens, log it in between d
 
 More about what is an interstitial journal [HERE](https://theusefuljournal.com/productivity/interstitial-journaling/) and [HERE](https://actionablenotes.substack.com/p/how-to-interstitial-journal-in-one).
 
-In Carpe there is no accounts, no cloud service, no social anything. Just a text input, a history browser, and a Go server hosted anywhere a client phone phone can talk to. Can be at home, client app is local first and if needed it will sync all additions after comming back home and connecting to the same network as server. Can be a VPS and it will sync over the internet. Multiple phones? Also syncing. Sync was built for additional independent client for the future when I receive a preordered rePebble watch.
-Built both as a Uni project and a personally motivated small tool.
+In Carpe there is no accounts, no cloud service, no social anything. Just a text input, a history browser, and a Go server hosted anywhere a client phone phone can talk to. Can be hosted at home, client app is local first and if away, it will sync all added notes after comming back and reconnecting to the same network as server. Can be thrown on a VPS and it will sync over the internet. Multiple phones? Also syncing. Sync was built for additional clients, because in the future when I receive a preordered rePebble watch I plan to have additional client for it.
+
+Built both as a Uni project and a personally motivated small useful tool.
 
 NOTE: Strictly Android only as per school's and my requirements.
 
