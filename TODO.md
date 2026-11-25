@@ -2,8 +2,6 @@
 
 ______________________________________________________________________
 
-- [ ] Update impl for crud (under question for now, prepared to defend its ommition)
-
 - [ ] NICE TO HAVE: Can list have a "timeline" components to the right side? ( leaning currently towards NO)
 
 ## Done
@@ -21,4 +19,6 @@ ______________________________________________________________________
 - [x] Is the database not persisting???
 
 ~- [ ] whisperai integration to allow dictating a note?~
+
+~- [ ] Update impl for crud (under question for now, prepared to defend its ommition)~
 
