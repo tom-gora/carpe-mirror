@@ -13,7 +13,7 @@ import (
 //
 // A sweep that falls shortly after a settings write waits, so it uses the new
 // interval. Without the grace window, the sweep would use whichever interval
-// happened to be stored when its tick landed — and a user who had just
+// happened to be stored when its tick landed - and a user who had just
 // raised the interval to keep more notes would lose notes anyway.
 func TestSettingsWriteDefersTheNextSweep(t *testing.T) {
 	srv := newTestServer(t)
@@ -154,7 +154,7 @@ func TestNoteWriteIdIsEchoed(t *testing.T) {
 }
 
 // TestSettingsWithoutAWriteIdStillWorks checks that a client that does not
-// send an id — an older client — still works.
+// send an id - an older client - still works.
 func TestSettingsWithoutAWriteIdStillWorks(t *testing.T) {
 	srv := newTestServer(t)
 	conn := connectClient(t, srv)

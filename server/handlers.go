@@ -233,7 +233,7 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, ErrDeleted) {
-		logDebug("note %s is deleted — refusing the write", note.ID)
+		logDebug("note %s is deleted - refusing the write", note.ID)
 		writeError(w, http.StatusConflict, "note has been deleted")
 		return
 	}
@@ -245,7 +245,7 @@ func (s *server) handlePutNote(w http.ResponseWriter, r *http.Request) {
 	if created {
 		logDebug("created note %s (ts %d)", stored.ID, stored.TS)
 	} else {
-		logDebug("note %s already existed — ignored", stored.ID)
+		logDebug("note %s already existed - ignored", stored.ID)
 	}
 
 	s.op.Lock()

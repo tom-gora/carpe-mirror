@@ -5,7 +5,7 @@ import { eventsUrl } from "@/remote/api";
 import type { CleanupSettings } from "@/remote/synced-settings";
 
 // quick retries at first (server restart during dev); settles into a slow
-// idle retry. The socket is only a push channel — long offline is fine.
+// idle retry. The socket is only a push channel - long offline is fine.
 const RECONNECT_DELAYS = [
   1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 180_000,
 ] as const;

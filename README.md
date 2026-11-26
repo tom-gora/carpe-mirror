@@ -26,27 +26,27 @@ ______________________________________________________________________
 |:---:|:---:|:---:|
 | ![Settings (dark)](./assets/repo/screenshot-settings-dark.png) | ![Settings (light)](./assets/repo/screenshot-settings-light.png) | ![Server URL](./assets/repo/screenshot-settings-server.png) |
 
-- **Write** — today's log only
+- **Write** - today's log only
 
 ______________________________________________________________________
 
 ## Features
 
-- **Dictate a note** — Not decoding audio bits myself or calling kotlin APIs. Just wrapping a ready made 3rd party library [LINK](https://github.com/ChathuraLiyanapathirana/react-native-voice-to-text)
+- **Dictate a note** - Not decoding audio bits myself or calling kotlin APIs. Just wrapping a ready made 3rd party library [LINK](https://github.com/ChathuraLiyanapathirana/react-native-voice-to-text)
 
-- **Shake phone to clear input** — Slightly less 3rd party `Accelerometer` package from `expo-go`. My owm aggressive test curve and 3 shakes count making it a veeeery deliberate gesture.
+- **Shake phone to clear input** - Slightly less 3rd party `Accelerometer` package from `expo-go`. My owm aggressive test curve and 3 shakes count making it a veeeery deliberate gesture.
 
-- **Cleanup** — scheduled daily sweep that deletes notes older than a configured interval. Configured once, synced to all devices through the server in such hacky way so deletion occurs to from user's point of view always at their local midnight regardless where the client is. (I sometimes travel between Greenwich and Central EU zones - a personally motivated feature).
+- **Cleanup** - scheduled daily sweep that deletes notes older than a configured interval. Configured once, synced to all devices through the server in such hacky way so deletion occurs to from user's point of view always at their local midnight regardless where the client is. (I sometimes travel between Greenwich and Central EU zones - a personally motivated feature).
 
-- **Sync** — local SQLite storage first! The Go server keeps a mirror and manages sync pushing event notifications via persistent web socket connection. So clients sync as soon as they can automatically. Data travels through good old REST over http.
+- **Sync** - local SQLite storage first! The Go server keeps a mirror and manages sync pushing event notifications via persistent web socket connection. So clients sync as soon as they can automatically. Data travels through good old REST over http.
 
-- **Theme** — Material You on Android. Using system colors by default with a hardcoded fallback (should never be reached but it is there)
+- **Theme** - Material You on Android. Using system colors by default with a hardcoded fallback (should never be reached but it is there)
 
 ## How it works
 
 The app writes to a local SQLite database first, then syncs with the server in the background. The UI never waits on the network. The server keeps its own SQLite and pushes a `data_changed` or `settings_changed` WebSocket event when something changes so other connected clients can pull.
 
-Cleanup runs once per local calendar day on each machine independently using its own local midnight. The interval setting is shared — written to the server and pushed to all clients immediately so every device cleans the same range.
+Cleanup runs once per local calendar day on each machine independently using its own local midnight. The interval setting is shared - written to the server and pushed to all clients immediately so every device cleans the same range.
 The genius is, the notes are an immutable dump, which you are never meant to granullary delete. For that reason, a sweep can just handle the entire day of notes as day is really the unit here. Each client at it's own midnight marks the old notes for the chopping block, which is a dedicated soft-deletion field. From that point these notes are not shown on the client and are excluded from any sync operations, so they will not be restored from server that might be out west andf still haven't reached its midnight (yes, server also deletes at it's midnight) not re-pushed up if client happens to be ahead of server. Each machine keeps the notes shadow-hidden for 24 hours then deletes on the next cycle. This simple trick makes it so cleaned notes always disappear to thje user at midnight and the state of the database never drifts even during travels. The only thing immediately synchronized between all clients and always checked before any destructive operation is what is the setting for cleanup (how old notes to wipe) set again in days. So the clients always wipe the same latest configured range. I am sure this misses some edge cases but for this project this simple sync engine is fine.
 
 ______________________________________________________________________

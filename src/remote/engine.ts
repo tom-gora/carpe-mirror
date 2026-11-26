@@ -45,7 +45,7 @@ export type SyncScope = "today" | "all";
 export { isOwnNoteEvent } from "@/remote/skip-own";
 
 // push every unsynced row. live → POST, deleted → DELETE.
-// the deleted flag travels as a flag not as an absence — that's what
+// the deleted flag travels as a flag not as an absence - that's what
 // keeps a stale client from undoing a deletion
 async function pushUnsynced(): Promise<{ changed: boolean; pushed: number }> {
   const pending = await listUnsyncedNotes();
@@ -244,7 +244,7 @@ export function sync(scope: SyncScope = "today"): Promise<SyncResult> {
     }
 
     // cleanup before the pull so a past-cutoff note is hidden locally even
-    // when the server still sends it. lock is already held — re-taking it
+    // when the server still sends it. lock is already held - re-taking it
     // would deadlock
     const cleanup = await performCleanup();
 
@@ -302,11 +302,11 @@ export async function checkDayList(): Promise<SyncResult | null> {
     const full = await pull("all");
     const restored = await repushOrphans("all", full.serverIds);
 
-    // if the server was reset, the revision can go backwards — follow it
+    // if the server was reset, the revision can go backwards - follow it
     await setNotesRevision(full.revision);
 
     // a pull can add a day and remove another, leaving the note count the
-    // same — the wheel would then keep showing the old days even though
+    // same - the wheel would then keep showing the old days even though
     // nothing looked "changed"
     const after = getDaysRange(await listDaysWithNotes());
     const daysChanged =
