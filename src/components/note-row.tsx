@@ -1,11 +1,11 @@
 // single note row, timestamp column is fixed width so bodies line up across rows
 
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from "react-native";
 
-import { Spacing } from '@/constants/theme';
-import { Typography } from '@/constants/typography';
-import { NOTE_TIMESTAMP_WIDTH } from '@/constants/layout';
-import { useTheme } from '@/hooks/use-theme';
+import { Spacing } from "@/constants/theme";
+import { Typography } from "@/constants/typography";
+import { NOTE_TIMESTAMP_WIDTH } from "@/constants/layout";
+import { useTheme } from "@/hooks/use-theme";
 
 export type NoteRowProps = {
   // epoch ms
@@ -27,12 +27,7 @@ export function NoteRow({ ts, body }: NoteRowProps) {
 
   return (
     <View style={styles.row}>
-      <Text
-        style={[
-          styles.timestamp,
-          { color: theme.textSecondary },
-        ]}
-      >
+      <Text style={[styles.timestamp, { color: theme.textSecondary }]}>
         {formatNoteTime(ts)}
       </Text>
       <Text style={[styles.body, { color: theme.text }]}>{body}</Text>

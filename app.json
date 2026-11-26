@@ -24,7 +24,9 @@
       "expo-router",
       "expo-sqlite",
       "expo-splash-screen",
-      "expo-audio"
+      "expo-audio",
+      "expo-image",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,19 +1,21 @@
 // what the read screen shows when there is nothing to read yet
 // fresh install has no days to scroll, invites user to write first note
 
-import { Link } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Link } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useTheme } from '@/hooks/use-theme';
-import { Spacing } from '@/constants/theme';
-import { Typography } from '@/constants/typography';
+import { useTheme } from "@/hooks/use-theme";
+import { Spacing } from "@/constants/theme";
+import { Typography } from "@/constants/typography";
 
 export function ReadEmptyState() {
   const theme = useTheme();
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: theme.text }]}>Nothing here yet</Text>
+      <Text style={[styles.title, { color: theme.text }]}>
+        Nothing here yet
+      </Text>
       <Text style={[styles.body, { color: theme.textSecondary }]}>
         Your notes history will appear here once you write your first note.
       </Text>
@@ -25,7 +27,8 @@ export function ReadEmptyState() {
             styles.button,
             { backgroundColor: theme.primary },
             pressed && styles.pressed,
-          ]}>
+          ]}
+        >
           <Text style={[styles.buttonText, { color: theme.onPrimary }]}>
             Write your first note
           </Text>
@@ -38,18 +41,18 @@ export function ReadEmptyState() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: Spacing.four,
     gap: Spacing.two,
   },
   title: {
     ...Typography.emptyTitle,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   body: {
     ...Typography.emptyBody,
-    textAlign: 'center',
+    textAlign: "center",
   },
   button: {
     marginTop: Spacing.three,
@@ -59,7 +62,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     ...Typography.emptyButton,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   pressed: {
     opacity: 0.75,

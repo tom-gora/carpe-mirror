@@ -6,9 +6,9 @@ import {
   useMemo,
   useState,
   type ReactNode,
-} from 'react';
+} from "react";
 
-import { getShakeToClear, setShakeToClear } from '@/data/settings';
+import { getShakeToClear, setShakeToClear } from "@/data/settings";
 
 type ShakeToClearValue = {
   shakeToClear: boolean;

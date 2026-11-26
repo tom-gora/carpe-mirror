@@ -19,7 +19,11 @@ export function WriteSection() {
           <ThemedText style={styles.rowTitle}>Shake to clear</ThemedText>
         </View>
         <View style={styles.switchHost}>
-          <Host colorScheme={scheme} matchContents style={styles.switchHostInner}>
+          <Host
+            colorScheme={scheme}
+            matchContents
+            style={styles.switchHostInner}
+          >
             <Switch value={shakeToClear} onCheckedChange={setShakeToClear} />
           </Host>
         </View>
@@ -30,16 +34,23 @@ export function WriteSection() {
 
       <View style={styles.row}>
         <View style={styles.rowText}>
-          <ThemedText style={styles.rowTitle}>Speech to note recording</ThemedText>
+          <ThemedText style={styles.rowTitle}>
+            Speech to note recording
+          </ThemedText>
         </View>
         <View style={styles.switchHost}>
-          <Host colorScheme={scheme} matchContents style={styles.switchHostInner}>
+          <Host
+            colorScheme={scheme}
+            matchContents
+            style={styles.switchHostInner}
+          >
             <Switch value={speechToNote} onCheckedChange={setSpeechToNote} />
           </Host>
         </View>
       </View>
       <ThemedText themeColor="textSecondary" style={styles.advice}>
-        Show a recorder on the Write screen so you can speak a note instead of typing.
+        Show a recorder on the Write screen so you can speak a note instead of
+        typing.
       </ThemedText>
     </View>
   );

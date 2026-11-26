@@ -1,6 +1,12 @@
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path } from "react-native-svg";
 
-export function MicIcon({ size = 24, color }: { size?: number; color: string }) {
+export function MicIcon({
+  size = 24,
+  color,
+}: {
+  size?: number;
+  color: string;
+}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M0 0h24v24H0z" fill="none" />
@@ -16,7 +22,13 @@ export function MicIcon({ size = 24, color }: { size?: number; color: string }) 
   );
 }
 
-export function StopIcon({ size = 24, color }: { size?: number; color: string }) {
+export function StopIcon({
+  size = 24,
+  color,
+}: {
+  size?: number;
+  color: string;
+}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M0 0h24v24H0z" fill="none" />

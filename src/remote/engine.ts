@@ -26,10 +26,7 @@ import {
   postNote,
   postNoteTo,
 } from "@/remote/api";
-import {
-  getNotesRevision,
-  setNotesRevision,
-} from "@/data/settings";
+import { getNotesRevision, setNotesRevision } from "@/data/settings";
 import { refreshSettings } from "@/remote/synced-settings";
 import { performCleanup } from "@/remote/cleanup";
 import { newWriteId } from "@/remote/write-id";
@@ -170,7 +167,7 @@ async function pull(scope: SyncScope): Promise<{
   };
 }
 
-// 'all' uses now rather than end-of-day so a future-dated note can't sneak in
+// determine window for pullling notes from server - capre does either all or specific day
 function pullWindow(scope: SyncScope): { from: number; to: number } {
   if (scope === "all") {
     return { from: 0, to: Date.now() };
