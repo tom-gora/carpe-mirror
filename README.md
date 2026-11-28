@@ -126,3 +126,10 @@ One user, no auth, personal project. The WebSocket endpoint accepts any origin. 
 
 The per-note soft-delete mechanism exists as I was expecting full crud will be required by school, but eventually not implemented on the front as it was going against the app philosophy. Only scheduled cleanup.
 
+______________________________________________________________________
+
+## LICENSE
+
+Released under:
+[MIT License](./LICENSE)
+
