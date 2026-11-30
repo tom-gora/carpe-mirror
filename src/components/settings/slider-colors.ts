@@ -21,6 +21,7 @@ export type SliderColors = {
   inactiveTickColor: string;
 };
 
+// default normal active colors
 export function activeSliderColors(colors: ThemeColors): SliderColors {
   return {
     thumbColor: colors.primary,
@@ -32,8 +33,6 @@ export function activeSliderColors(colors: ThemeColors): SliderColors {
 }
 
 // colours for a slider that looks inactive but still responds
-// material 3 disabled: onSurface at 38% for thumb and filled track, 12% for the rest
-// resolved against background because a native control paints opaque
 export function inactiveSliderColors(colors: ThemeColors): SliderColors {
   const background = colors.background;
 

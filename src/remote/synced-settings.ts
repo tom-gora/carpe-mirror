@@ -12,6 +12,7 @@ import { fetchSettings as fetchSettingsFromServer } from "@/remote/api";
 export const CLEANUP_INTERVALS = [1, 7, 30, 90, 180, 365] as const;
 export const DEFAULT_CLEANUP_INTERVAL_DAYS = 30;
 
+// type for settings
 export type CleanupSettings = {
   cleanupEnabled: boolean;
   cleanupIntervalDays: number;

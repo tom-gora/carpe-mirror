@@ -1,3 +1,6 @@
+// SRC:
+// https://docs.expo.dev/versions/latest/sdk/ui/jetpack-compose/switch/
+//
 import { Host, Switch } from "@expo/ui/jetpack-compose";
 import { StyleSheet, View } from "react-native";
 

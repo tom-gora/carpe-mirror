@@ -1,5 +1,8 @@
-// material 3 single field editor, owns draft text + busy/error ui
-// parent's apply runs the save flow and throws to surface errors inline
+// SRC:
+// https://docs.expo.dev/versions/latest/sdk/ui/jetpack-compose/basicalertdialog/
+// NOTE: custom-filled and styled to look just like native modals of modern android that can be observed
+// in say developer settings. for more native feel.
+//
 
 import { useState } from "react";
 
@@ -18,7 +21,6 @@ import {
 } from "@expo/ui/jetpack-compose";
 import {
   clip,
-  fillMaxWidth,
   padding,
   Shapes,
   weight,
@@ -124,7 +126,6 @@ export function EditorModal({
                 autoCorrectEnabled: false,
                 capitalization: "none",
               }}
-              modifiers={[fillMaxWidth()]}
               colors={{
                 // transparent so dialog surface shows through, only the bottom indicator line stays
                 focusedContainerColor: "transparent",

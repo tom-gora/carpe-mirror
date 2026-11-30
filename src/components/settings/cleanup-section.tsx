@@ -1,5 +1,12 @@
+// SRC:
+// https://docs.expo.dev/versions/latest/sdk/ui/jetpack-compose/switch/
+// https://docs.expo.dev/versions/latest/sdk/ui/jetpack-compose/slider/#slider-with-steps
+//
+// This basically is hacking away around dfault slider implementation so it can be modified even if feature is off
+//   and only optimistically update the ui, also appear disabled through custom color palette, as an effect
+// only store selected value in state but ONLY ACTUALLY call the write to DB logic if feature main switch is on
+
 import { Host, Slider, Switch } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -21,6 +28,7 @@ import { useTheme } from "@/hooks/use-theme";
 
 import { activeSliderColors, inactiveSliderColors } from "./slider-colors";
 
+// strings to display to map for slider indexes
 const LABELS: Record<number, string> = {
   1: "1 day",
   7: "7 days",
@@ -30,82 +38,108 @@ const LABELS: Record<number, string> = {
   365: "365 days",
 };
 
-// dragging across the range would otherwise fire one write per position
-const COMMIT_DEBOUNCE_MS = 1_000;
-
-// fallback for compose moving thumb without firing onValueChange
-// longer than COMMIT_DEBOUNCE_MS so a normal drag hits the debounce path first
-const RECONCILE_AFTER_MS = 1_500;
+// debounce time 1s
+const COMMIT_DEBOUNCE_MS = 1000;
 
 export function CleanupSection() {
   const { scheme } = useThemeContext();
   const colors = useTheme();
   const { onSettingsChanged } = useSync();
   const [settings, setSettings] = useState<CleanupSettings>(
+    // off by default and index 2 from hardcoded options array, 30 days
     DEFAULT_CLEANUP_SETTINGS,
   );
 
-  // slider value, draft while cleanup is off (writes nothing), stored value while on
-  const [draftStep, setDraftStep] = useState(2);
+  // slider value, just in memory while cleanup is off (no db write called),
+  // default inxex 2 - 30 days
+  const [sliderValue, setSliderValue] = useState(2);
 
-  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // timeouts typed and stored via hooks as ref so they persist
+  const debounceDelayedCommitTimer = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
-  // last raw value the native slider reported, source of truth when compose moves thumb without firing onValueChange
-  const lastTouchedRef = useRef<number | null>(null);
+  // boolean guarding just in case when user IS interacting so remote settings updates cannot conflict
+  // with local slider tiwddling (toggled inside onValueChange and onValueChangeFinished callbacks
+  const isModifyingRef = useRef(false);
 
-  // true while user is choosing a range so remote changes dont snap the slider
-  const draftingRef = useRef(false);
-
+  // PRECAUTION
+  // only call updating code when component exists, if got torn down
+  // ie view changed > hook never called > calncelled never flipped back ot true
+  // > results of async db query come, but.then callback sees cancelled truethy and bails
   useEffect(() => {
     let cancelled = false;
     void getCleanupSettings().then((stored) => {
       if (cancelled) return;
+      // if fetched local settings then set in memory state via hook
       setSettings(stored);
+      // compare against hardcoded provided states array and set
       const index = CLEANUP_INTERVALS.findIndex(
         (days) => days === stored.cleanupIntervalDays,
       );
-      if (index >= 0) setDraftStep(index);
+      if (index >= 0) setSliderValue(index);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // stored value always follows remote changes, slider only follows when user isnt drafting
-  const applySettings = useCallback((next: CleanupSettings) => {
-    setSettings(next);
+  // NOTE: all custom functions to call here in place of natural slider component behaviors
+  // persisted through the useCallback hook
 
-    if (draftingRef.current) {
-      debug("settings", "remote change arrived, kept the local draft");
-      return;
-    }
+  //  slider only updates when user isnt interacting
+  // as the name implies simple optimistic UI uopdate. set new values in state
+  // render new values and that is it
+  // sync with server will later call storeToDB()
+  // NOTE: this guards agains a new value arriving from a remote signal (uses onSettingsChanged
+  // coming from the sync engine) locally storing to db is called on local events right away
+  // on toggle, slide etc
+  const applySettingsInMemoryOnlyUntilSyncEvent = useCallback(
+    (next: CleanupSettings) => {
+      setSettings(next);
 
-    const index = CLEANUP_INTERVALS.findIndex(
-      (days) => days === next.cleanupIntervalDays,
-    );
-    if (index >= 0) setDraftStep(index);
-  }, []);
+      if (isModifyingRef.current) {
+        debug("settings", "remote change arrived, kept the local draft");
+        return;
+      }
 
+      // compare against hardcoded provided states array and set
+      const index = CLEANUP_INTERVALS.findIndex(
+        (days) => days === next.cleanupIntervalDays,
+      );
+      if (index >= 0) setSliderValue(index);
+    },
+    [],
+  );
+
+  // observe the onSettingsChanged handler to reactively cause the above optimistic ui update
   useEffect(
     () =>
       onSettingsChanged((next) => {
-        applySettings(next);
+        applySettingsInMemoryOnlyUntilSyncEvent(next);
       }),
-    [applySettings, onSettingsChanged],
+    [applySettingsInMemoryOnlyUntilSyncEvent, onSettingsChanged],
   );
 
+  // just retun a cleanup. say if we navigate away and component is gone we do not
+  // want delayed debounced effects called on already torn down component. just clear stale timer
   useEffect(() => {
     return () => {
-      if (commitTimer.current) clearTimeout(commitTimer.current);
-      if (reconcileTimer.current) clearTimeout(reconcileTimer.current);
+      // return a cleanup func for the debounce mechanism
+      if (debounceDelayedCommitTimer.current)
+        clearTimeout(
+          debounceDelayedCommitTimer.current as ReturnType<typeof setTimeout>,
+        );
     };
   }, []);
 
-  const interval = CLEANUP_INTERVALS[draftStep] ?? CLEANUP_INTERVALS[2];
+  // the slider derived value ?? default as fallback if first run and there is notjing from DB
+  const interval = CLEANUP_INTERVALS[sliderValue] ?? CLEANUP_INTERVALS[2];
+  // and map to label to show in UI
   const intervalLabel = LABELS[interval];
 
-  const save = useCallback(async (next: CleanupSettings) => {
+  // actual save (again to state just in case AND the db asynchronously)
+  const storeToDB = useCallback(async (next: CleanupSettings) => {
     debug("settings", "saving", {
       cleanupEnabled: next.cleanupEnabled,
       cleanupIntervalDays: next.cleanupIntervalDays,
@@ -121,105 +155,94 @@ export function CleanupSection() {
     }
   }, []);
 
-  // writes current draft after user stops moving the slider, only used while cleanup is on
-  const scheduleCommit = useCallback(
+  // debounce > clear timeout so they don't stack and we fire just one callback after debounce time
+  // not many if user decided to go berserk on the slider
+  // called on each interaction (onSlide calls this) so each interaction keeps resetting the  debounce
+  // timeout over and over again until the user calms down stops sliding then after a second we clear and save
+  const scheduleDebouncedSaveToDB = useCallback(
     (days: number) => {
-      if (commitTimer.current) clearTimeout(commitTimer.current);
-      commitTimer.current = setTimeout(() => {
-        commitTimer.current = null;
-        void save({ ...settings, cleanupIntervalDays: days });
+      if (debounceDelayedCommitTimer.current)
+        clearTimeout(
+          debounceDelayedCommitTimer.current as ReturnType<typeof setTimeout>,
+        );
+      debounceDelayedCommitTimer.current = setTimeout(() => {
+        debounceDelayedCommitTimer.current = null;
+        void storeToDB({ ...settings, cleanupIntervalDays: days }); // spread to modify days value
       }, COMMIT_DEBOUNCE_MS);
     },
-    [save, settings],
+    [storeToDB, settings],
   );
 
+  // prop handler for switch component
   const onToggle = useCallback(
     (enabled: boolean) => {
-      // toggle supersedes a pending slider commit and writes everything
-      if (commitTimer.current) {
-        clearTimeout(commitTimer.current);
-        commitTimer.current = null;
+      // toggle removes a pending slider commit timeout
+      // and writes everything right away
+      if (debounceDelayedCommitTimer.current) {
+        clearTimeout(
+          debounceDelayedCommitTimer.current as ReturnType<typeof setTimeout>,
+        );
+        debounceDelayedCommitTimer.current = null;
       }
 
+      // is using master toggle no scheduling, no hacking a slider, just store relevant
+      // updates to local db
+
+      // if switch state passed false save only this value
       if (!enabled) {
-        void save({ ...settings, cleanupEnabled: false });
+        void storeToDB({ ...settings, cleanupEnabled: false }); // spread to modify enabled value
         return;
       }
 
-      // switching on commits the drafted interval along with the switch
-      void save({
+      // else store both the change and new value
+      // spread to modify both settings keys
+      void storeToDB({
         ...settings,
         cleanupEnabled: true,
         cleanupIntervalDays: interval,
       });
     },
-    [interval, save, settings],
+    [interval, storeToDB, settings],
   );
 
-  // resets the fallback timer, if js recorded no value adopt the touched one
-  const scheduleReconcile = useCallback(() => {
-    clearTimeout(
-      reconcileTimer.current as ReturnType<typeof setTimeout> | null,
-    );
-    const handle = setTimeout(() => {
-      const touched = lastTouchedRef.current;
-      if (touched === null) return;
-      const next = Math.round(touched);
-      const days = CLEANUP_INTERVALS[next];
-      if (!days) return;
-      if (next === draftStep) return;
-      setDraftStep(next);
-      // only the enabled path commits, disabled path is preview only
-      if (settings.cleanupEnabled) {
-        void save({ ...settings, cleanupIntervalDays: days });
-      }
-    }, RECONCILE_AFTER_MS);
-    reconcileTimer.current = handle;
-  }, [draftStep, save, settings]);
-
+  // prop handler for slider component
   const onSlide = useCallback(
     (raw: number) => {
-      lastTouchedRef.current = raw;
-
-      // native slider reports a float, even with discrete steps can arrive as 2.0000001
-      // and index past the array
+      // native slider reports a float so guard by rounding
       const next = Math.round(raw);
+      // find it in predefined array and bail on a value failure just in case
       const days = CLEANUP_INTERVALS[next];
       if (!days) return;
-      setDraftStep(next);
-
-      draftingRef.current = true;
-
-      // off = preview only, nothing written until toggle flips on
+      // else store it in memory as ref and update view
+      setSliderValue(next);
+      // and set bool signalling there is interaction going on
+      isModifyingRef.current = true;
+      // if switch is off only  we end up with just in memory state update
+      // reflected in ui (position of slider) but not calling any writes
+      // bails with early return
       if (!settings.cleanupEnabled) return;
-
-      scheduleCommit(days);
-      scheduleReconcile();
+      // else call a debounced write wrapper
+      scheduleDebouncedSaveToDB(days);
     },
-    [scheduleCommit, scheduleReconcile, settings.cleanupEnabled],
+    [scheduleDebouncedSaveToDB, settings.cleanupEnabled],
   );
 
+  // another prop handler for switch component
   const onSlideFinished = useCallback(() => {
-    draftingRef.current = false;
+    isModifyingRef.current = false;
 
-    // adopt the touched value in case compose moved thumb without telling js
-    const touched = lastTouchedRef.current;
-    if (touched !== null) {
-      const next = Math.round(touched);
-      if (next !== draftStep && CLEANUP_INTERVALS[next]) {
-        setDraftStep(next);
-      }
+    // on slideFinished store right away (by clearing the rebounce timeout)
+    if (debounceDelayedCommitTimer.current && settings.cleanupEnabled) {
+      clearTimeout(
+        debounceDelayedCommitTimer.current as ReturnType<typeof setTimeout>,
+      );
+      debounceDelayedCommitTimer.current = null;
+      void storeToDB({ ...settings, cleanupIntervalDays: interval }); // spread to modify days value
     }
+  }, [sliderValue, interval, storeToDB, settings]);
 
-    // commit now rather than making user wait out the debounce
-    if (commitTimer.current && settings.cleanupEnabled) {
-      clearTimeout(commitTimer.current);
-      commitTimer.current = null;
-      void save({ ...settings, cleanupIntervalDays: interval });
-    }
-  }, [draftStep, interval, save, settings]);
-
-  // off-state colours while slider stays interactive, see slider-colors.ts
+  // slider api allows passing custom colors as "colors" prop.
+  // setting them conditionally based on whether slider is enabled
   const sliderColors = useMemo(
     () =>
       settings.cleanupEnabled
@@ -257,16 +280,14 @@ export function CleanupSection() {
         <View style={styles.sliderHost}>
           <Host colorScheme={scheme} style={styles.sliderHostInner}>
             <Slider
-              value={draftStep}
+              value={sliderValue}
               onValueChange={onSlide}
               onValueChangeFinished={onSlideFinished}
               min={0}
               max={CLEANUP_INTERVALS.length - 1}
               // steps counts intervals not positions, 6 positions span 5 intervals
-              // one more would snap to 7 and three would land between, indexing past the array
               steps={CLEANUP_INTERVALS.length - 2}
               colors={sliderColors}
-              modifiers={[fillMaxWidth()]}
             />
           </Host>
         </View>

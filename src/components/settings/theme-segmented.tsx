@@ -1,7 +1,7 @@
+// SRC: https://docs.expo.dev/versions/latest/sdk/ui/jetpack-compose/segmentedbutton/
 // theme choice as a material 3 segmented button
 // host uses effective scheme so a stored 'light' on a dark system renders light
 
-import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Host,
   SegmentedButton,
@@ -25,10 +25,9 @@ export function ThemeSegmented() {
 
   return (
     // wrapping View gives Host a definite width, alignSelf stretch alone isnt enough
-    // when segmented row uses fillMaxWidth
     <View style={styles.wrap}>
       <Host colorScheme={scheme} matchContents style={styles.host}>
-        <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>
+        <SingleChoiceSegmentedButtonRow>
           {OPTIONS.map((option) => (
             <SegmentedButton
               key={option.value}

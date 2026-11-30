@@ -20,6 +20,10 @@ export function ServerSection() {
   }, []);
 
   const apply = useCallback(async (next: string) => {
+    // this hits the /health endpoint to see if we talk to a carpe server
+    // NOTE: not too safe. in the future would be nice to have some sort of verification
+    // on the server that what's calling is a valid carpe client and cache some sort of identifier
+    // or a client's key or something even simnplistic but better than nothing
     await verifyConnection(next);
 
     const oldUrl = (await getServerUrl()) ?? defaultApiUrl();
@@ -36,7 +40,7 @@ export function ServerSection() {
       const { reloadAsync } = await import("expo-updates");
       await reloadAsync();
     } catch {
-      // address is stored, next launch picks it up
+      // noop
     }
   }, []);
 
