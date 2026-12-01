@@ -54,7 +54,7 @@ export function CleanupSection() {
   // default inxex 2 - 30 days
   const [sliderValue, setSliderValue] = useState(2);
 
-  // timeouts typed and stored via hooks as ref so they persist
+  // timeout typed and stored via hooks as ref so they persist
   const debounceDelayedCommitTimer = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -213,7 +213,7 @@ export function CleanupSection() {
       // find it in predefined array and bail on a value failure just in case
       const days = CLEANUP_INTERVALS[next];
       if (!days) return;
-      // else store it in memory as ref and update view
+      // else store it in memory as state
       setSliderValue(next);
       // and set bool signalling there is interaction going on
       isModifyingRef.current = true;
@@ -227,7 +227,7 @@ export function CleanupSection() {
     [scheduleDebouncedSaveToDB, settings.cleanupEnabled],
   );
 
-  // another prop handler for switch component
+  // another prop handler for slider component
   const onSlideFinished = useCallback(() => {
     isModifyingRef.current = false;
 
@@ -239,7 +239,7 @@ export function CleanupSection() {
       debounceDelayedCommitTimer.current = null;
       void storeToDB({ ...settings, cleanupIntervalDays: interval }); // spread to modify days value
     }
-  }, [sliderValue, interval, storeToDB, settings]);
+  }, [interval, storeToDB, settings]);
 
   // slider api allows passing custom colors as "colors" prop.
   // setting them conditionally based on whether slider is enabled
