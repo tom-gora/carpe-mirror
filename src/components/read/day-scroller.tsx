@@ -16,7 +16,7 @@ import { useTheme } from "@/hooks/use-theme";
 // row = 32pt date (lineHeight 38) + 15pt count, 56 fits both
 const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 1;
-const HINT_GAP = 8;
+const HINT_GAP = Spacing.four * -1;
 // longest label "20 May 2026" is ~185pt at 32pt, rest is hint room
 const WHEEL_WIDTH = 190 + 24 + HINT_GAP;
 
@@ -126,9 +126,10 @@ export function DayScroller({
 function formatDay(key: string): string {
   const [yyyy, mm, dd] = key.split("-").map(Number);
   const date = new Date(yyyy, mm - 1, dd);
-  const day = date.getDate();
+  const paddedDay = String(date.getDate()).padStart(2, "0");
   const month = date.toLocaleDateString(undefined, { month: "short" });
-  return `${day} ${month} ${yyyy}`;
+  const shortYear = date.toLocaleDateString("en-GB", { year: "2-digit" });
+  return `${paddedDay} ${month} ${shortYear}`;
 }
 
 // '2026-11-16' -> 'Mon'
@@ -159,7 +160,7 @@ const styles = StyleSheet.create({
   },
   column: {
     width: "100%",
-    alignItems: "flex-start",
+    alignItems: "flex-end",
   },
   subLine: {
     flexDirection: "row",
@@ -169,12 +170,12 @@ const styles = StyleSheet.create({
   },
   weekday: {
     ...Typography.noteCount,
-    marginInlineStart: Spacing.one,
+    marginInlineStart: Spacing.five,
     letterSpacing: 0,
     opacity: 0.7,
   },
   hintSlot: {
-    marginTop: -8,
+    marginBlockStart: -8,
   },
   label: {
     ...Typography.headline,
@@ -182,7 +183,7 @@ const styles = StyleSheet.create({
   },
   count: {
     ...Typography.noteCount,
-    marginInlineEnd: Spacing.three,
+    marginInlineEnd: Spacing.one,
     letterSpacing: 0,
     opacity: 0.7,
   },

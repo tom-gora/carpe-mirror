@@ -16,14 +16,14 @@ import { useSync } from "@/components/sync-provider";
 import { Spacing } from "@/constants/theme";
 // simple logger for all custom logic without filtering logcat
 import { debug } from "@/log/debug";
-import { putSettings } from "@/remote/api";
+import { putSettings } from "@/remote/rest";
 import {
   CLEANUP_INTERVALS,
   DEFAULT_CLEANUP_SETTINGS,
   getCleanupSettings,
   setCleanupSettings,
   type CleanupSettings,
-} from "@/remote/synced-settings";
+} from "@/remote/cleanup-sync";
 import { useTheme } from "@/hooks/use-theme";
 
 import { activeSliderColors, inactiveSliderColors } from "./slider-colors";

@@ -3,20 +3,20 @@ import { useCallback, useEffect, useState } from "react";
 import { EditorModal } from "@/components/editor-modal";
 import { ValueRow } from "@/components/value-row";
 import { clearAllNotes } from "@/data/notes";
-import { defaultApiUrl, forgetApiUrl, verifyConnection } from "@/remote/api";
+import { defaultApiUrl, forgetApiUrl, verifyConnection } from "@/remote/rest";
 import {
   clearSyncBookkeeping,
-  getServerUrl,
-  setServerUrl,
+  getStoredServerUrl,
+  storeServerUrl,
 } from "@/data/settings";
-import { pushOnlyTo } from "@/remote/engine";
+import { pushOnlyTo } from "@/remote/sync-engine";
 
 export function ServerSection() {
   const [saved, setSaved] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    void getServerUrl().then(setSaved);
+    void getStoredServerUrl().then(setSaved);
   }, []);
 
   const apply = useCallback(async (next: string) => {
@@ -26,14 +26,14 @@ export function ServerSection() {
     // or a client's key or something even simnplistic but better than nothing
     await verifyConnection(next);
 
-    const oldUrl = (await getServerUrl()) ?? defaultApiUrl();
+    const oldUrl = (await getStoredServerUrl()) ?? defaultApiUrl();
     if (oldUrl && oldUrl !== next) {
       await pushOnlyTo(oldUrl);
     }
 
     await clearAllNotes();
     await clearSyncBookkeeping();
-    await setServerUrl(next);
+    await storeServerUrl(next);
     forgetApiUrl();
 
     try {

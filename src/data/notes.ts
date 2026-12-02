@@ -1,6 +1,6 @@
 import * as Crypto from "expo-crypto";
 
-import { getDb } from "@/db/db";
+import { getDb } from "@/data/db";
 
 export type Note = {
   id: string;
@@ -12,7 +12,7 @@ export type Note = {
 };
 
 // local today bounds as unix timestamps
-export function localDayBounds(now: Date = new Date()): {
+export function getLocalDayBounds(now: Date = new Date()): {
   from: number;
   to: number;
 } {

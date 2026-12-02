@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS notes (
   marked_for_cleanup_at INTEGER
 );
 
-CREATE TABLE IF NOT EXISTS settings (
+CREATE TABLE IF NOT EXISTS stored_state (
   key   TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 );
@@ -140,7 +140,7 @@ func (s *Store) ListNotes(from, to int64) ([]Note, error) {
 // counter not timestamp because two changes in the same ms would be indistinguishable
 func (s *Store) BumpRevision() (int64, error) {
 	var current int64
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&current)
+	err := s.db.QueryRow(`SELECT value FROM stored_state WHERE key = ?`, settingNotesRevision).Scan(&current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read revision: %w", err)
 	}
@@ -152,7 +152,7 @@ func (s *Store) BumpRevision() (int64, error) {
 	}
 
 	if _, err := s.db.Exec(
-		`INSERT INTO settings (key, value) VALUES (?, ?)
+		`INSERT INTO stored_state (key, value) VALUES (?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 		settingNotesRevision, strconv.FormatInt(next, 10),
 	); err != nil {
@@ -166,7 +166,7 @@ func (s *Store) BumpRevision() (int64, error) {
 // every client reads zero as "something changed since you last looked"
 func (s *Store) CurrentRevision() (int64, error) {
 	var value string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingNotesRevision).Scan(&value)
+	err := s.db.QueryRow(`SELECT value FROM stored_state WHERE key = ?`, settingNotesRevision).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -269,10 +269,10 @@ func (s *Store) DeleteMarkedBefore(before int64) (int64, error) {
 	return res.RowsAffected()
 }
 
-// reads a setting, empty string when unset
+// reads a state row, empty string when unset
 func (s *Store) GetSetting(key string) (string, error) {
 	var value string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	err := s.db.QueryRow(`SELECT value FROM stored_state WHERE key = ?`, key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -285,7 +285,7 @@ func (s *Store) GetSetting(key string) (string, error) {
 // writes a setting
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.db.Exec(
-		`INSERT INTO settings (key, value) VALUES (?, ?)
+		`INSERT INTO stored_state (key, value) VALUES (?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 		key,
 		value,

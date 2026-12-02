@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS notes (
   marked_for_cleanup_at INTEGER
 );
 
-CREATE TABLE IF NOT EXISTS settings (
+CREATE TABLE IF NOT EXISTS stored_state (
   key   TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 );
@@ -33,14 +33,14 @@ const MIGRATIONS = [
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-// open the db connection
+// open the db connection and do the maintainance
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
       const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
       await db.execAsync(SCHEMA);
       await migrate(db);
-      await anchorCleanupCycle(db);
+      await initCleanupCycle(db);
       return db;
     })();
   }
@@ -58,35 +58,35 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   }
 }
 
-// seeds settings values for distributed synced schedule cleanup on first run with defaults
+// seeds settings values for synced schedule cleanup on first run with defaults
 // of today, so we get no errors, or try to run dumb cleanup on empty db
 // (the app thinks last cleanup just run tofday so next schedule is on next midnight)
-async function anchorCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
+async function initCleanupCycle(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     CLEANUP_LAST_RUN_KEY,
   );
   if (row?.value) return;
 
   const now = new Date();
   await db.runAsync(
-    `INSERT INTO settings (key, value) VALUES (?, ?)
+    `INSERT INTO stored_state (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     CLEANUP_LAST_RUN_KEY,
     getDeviceLocalDate(now),
   );
   await db.runAsync(
-    `INSERT INTO settings (key, value) VALUES (?, ?)
+    `INSERT INTO stored_state (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     CLEANUP_LAST_ZONE_KEY,
-    getDeviceTimeZone(now),
+    getDeviceTimeZone(),
   );
 }
 
 let dbSync: SQLite.SQLiteDatabase | null = null;
 
-// get theme at startup in a blocking manner, so in case configured theme is different than
-// device default, so that the wrong theme does not flash briefly
+// blocking helper specifically to get the theme at startup an applied configured
+// before system default flashes (if different)
 export function getDbSync(): SQLite.SQLiteDatabase {
   if (!dbSync) {
     dbSync = SQLite.openDatabaseSync(DATABASE_NAME);

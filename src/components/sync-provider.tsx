@@ -16,8 +16,11 @@ import { isOwnNoteEvent, isOwnSettingsEvent } from "@/remote/skip-own";
 import {
   setCleanupSettings,
   type CleanupSettings,
-} from "@/remote/synced-settings";
-import { checkDayList, sync as runSync } from "@/remote/engine";
+} from "@/remote/cleanup-sync";
+import {
+  checkDayList,
+  runFullSyncChain as runSync,
+} from "@/remote/sync-engine";
 import { scheduleCleanup } from "@/remote/cleanup";
 
 type SyncContextValue = {

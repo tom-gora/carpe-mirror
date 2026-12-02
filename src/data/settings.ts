@@ -1,4 +1,4 @@
-import { getDb, getDbSync } from "@/db/db";
+import { getDb, getDbSync } from "@/data/db";
 
 import {
   CLEANUP_LAST_RUN_KEY,
@@ -26,12 +26,12 @@ function isThemePreference(value: string | null): value is ThemePreference {
   return value === "dark" || value === "light" || value === "auto";
 }
 
-// read the stored theme preference synchronously at app start to avoid flash of wrong thene
-// if carpe has setting different to system default
+// blocking helper specifically to get the theme at startup an applied configured
+// before system default flashes (if different)
 export function getThemePreferenceSync(): ThemePreference {
   try {
     const row = getDbSync().getFirstSync<{ value: string }>(
-      "SELECT value FROM settings WHERE key = ?",
+      "SELECT value FROM stored_state WHERE key = ?",
       THEME_KEY,
     );
     if (row && isThemePreference(row.value)) return row.value;
@@ -56,7 +56,7 @@ export async function setThemePreference(
 export async function getCleanupLastRunDate(): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     CLEANUP_LAST_RUN_KEY,
   );
   return row?.value ?? null;
@@ -71,7 +71,7 @@ export async function setCleanupLastRunDate(date: string): Promise<void> {
 export async function getCleanupLastRunZone(): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     CLEANUP_LAST_ZONE_KEY,
   );
   return row?.value ?? null;
@@ -89,7 +89,7 @@ export async function setCleanupLastRunZone(zone: string): Promise<void> {
 export async function getNotesRevision(): Promise<number> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     NOTES_REVISION_KEY,
   );
   const value = Number(row?.value);
@@ -113,17 +113,17 @@ export async function clearSyncBookkeeping(): Promise<void> {
 // ------------------------------- SERVER URL SECTION -----------------------------------------
 
 // server URL this client uses or null to use the baked-in default
-export async function getServerUrl(): Promise<string | null> {
+export async function getStoredServerUrl(): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     SERVER_URL_KEY,
   );
   return row?.value ?? null;
 }
 
 // store the new url of a server after all safe swappping cycle has completed
-export async function setServerUrl(url: string): Promise<void> {
+export async function storeServerUrl(url: string): Promise<void> {
   await writeSetting(SERVER_URL_KEY, url);
 }
 
@@ -134,7 +134,7 @@ export const DEFAULT_SHAKE_TO_CLEAR = false;
 export async function getShakeToClear(): Promise<boolean> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     SHAKE_TO_CLEAR_KEY,
   );
   return row?.value === "true";
@@ -151,7 +151,7 @@ export const DEFAULT_SPEECH_TO_NOTE = false;
 export async function getSpeechToNote(): Promise<boolean> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM settings WHERE key = ?",
+    "SELECT value FROM stored_state WHERE key = ?",
     SPEECH_TO_NOTE_KEY,
   );
   return row?.value === "true";
@@ -166,7 +166,7 @@ export async function setSpeechToNote(enabled: boolean): Promise<void> {
 export async function writeSetting(key: string, value: string): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO settings (key, value) VALUES (?, ?)
+    `INSERT INTO stored_state (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     key,
     value,

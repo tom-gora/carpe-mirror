@@ -1,3 +1,7 @@
+// CONCEPT:
+// WS is just for signals actual data is managed with good ol' REST endpoints
+// logic for them in this module
+//
 // NOTE: I repeat it throughout the code, the soft delete mechanism is there,
 // as I was expecting the school might require standard deletion, but it is not implemented
 // for the user to use in the end. Is just there to be available.
@@ -5,9 +9,9 @@
 
 // simple logger for all custom logic without filtering logcat
 import { debug } from "@/log/debug";
-import { noteSettingsWrite } from "@/remote/skip-own";
-import { getServerUrl } from "@/data/settings";
-import type { CleanupSettings } from "@/remote/synced-settings";
+import { markSettingsWrite } from "@/remote/skip-own";
+import { getStoredServerUrl } from "@/data/settings";
+import type { CleanupSettings } from "@/remote/cleanup-sync";
 import { newWriteId } from "@/remote/write-id";
 
 export type RemoteNote = {
@@ -39,7 +43,7 @@ let resolvedUrl: string | null = null;
 // async decision maker: use local override or if getter rejects use the baked-in from above function
 export async function apiUrl(): Promise<string> {
   if (resolvedUrl !== null) return resolvedUrl;
-  resolvedUrl = (await getServerUrl()) ?? defaultApiUrl();
+  resolvedUrl = (await getStoredServerUrl()) ?? defaultApiUrl();
   return resolvedUrl;
 }
 
@@ -79,7 +83,7 @@ export async function putSettings(
   if (!base) return null;
 
   const writeId = newWriteId();
-  noteSettingsWrite(writeId);
+  markSettingsWrite(writeId);
 
   try {
     const response = await fetch(`${base}/settings`, {
@@ -97,6 +101,7 @@ export async function putSettings(
 
 // as name implies. like local getter but fetching from endpoint wrapped in a PRomise
 // scoped by days range (epoch timestamps)
+// uses the helper from rest.ts to not duplicate code
 export async function fetchNotes(
   from: number,
   to: number,
@@ -133,7 +138,8 @@ export async function fetchNotes(
   }
 }
 
-// post note to the server using rest. maing a promise and handling outcomes
+// post note to server
+// uses the helper from rest.ts to not duplicate code
 export async function postNote(
   note: RemoteNote,
   writeId: string,
@@ -144,67 +150,20 @@ export async function postNote(
 }> {
   const base = await apiUrl();
   if (!base) return { accepted: false, deleted: false, revision: 0 };
-
-  try {
-    const response = await fetch(`${base}/notes`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: note.id,
-        ts: note.ts,
-        body: note.body,
-        writeId,
-      }),
-    });
-
-    // if this one  has been deleted ie. by another client and server has this state. responds with 409
-    if (response.status === 409) {
-      debug("remote", "note is deleted on the server", { id: note.id });
-      return { accepted: false, deleted: true, revision: 0 };
-    }
-
-    // if failed on server
-    if (!response.ok) {
-      debug("remote", "post note failed on server", {
-        status: response.status,
-        id: note.id,
-      });
-      return { accepted: false, deleted: false, revision: 0 };
-    }
-
-    const written = (await response.json()) as RemoteNote & {
-      revision?: number;
-    };
-
-    debug("remote", "posted note", {
-      id: note.id,
-      ts: note.ts,
-      revision: written.revision ?? 0,
-    });
-    return {
-      accepted: true,
-      deleted: false,
-      revision: written.revision ?? 0,
-    };
-  } catch (error) {
-    // if failed locally
-    debug("remote", "post note failed on client", {
-      id: note.id,
-      error: String(error),
-    });
-    return { accepted: false, deleted: false, revision: 0 };
-  }
+  return postNoteTo(base, note, writeId);
 }
 
-// unused but present creating promise calling a deletion task
+// delete from the current server: resolve url, then delegate to deleteNoteFrom.
+// used by pushUnsynced for locally-deleted notes
 export async function deleteNote(id: string): Promise<boolean> {
   const base = await apiUrl();
   if (!base) return false;
   return deleteNoteFrom(base, id);
 }
 
-// push note to a specific URL. needed when swapping to a new url, when new one has been verified
-// to explicitly push last state of notes to the old one before the db reset and url swap
+// core note POST against an explicit base url. postNote delegates here with the
+// resolved current url; pushOnlyTo passes the old server's url directly during a swap.
+// 409 means the note was deleted elsewhere - server wins, caller marks it locally
 export async function postNoteTo(
   base: string,
   note: RemoteNote,
@@ -227,21 +186,35 @@ export async function postNoteTo(
     });
 
     if (response.status === 409) {
+      debug("remote", "note is deleted on the server", { id: note.id });
       return { accepted: false, deleted: true, revision: 0 };
     }
     if (!response.ok) {
+      debug("remote", "post note failed on server", {
+        status: response.status,
+        id: note.id,
+      });
       return { accepted: false, deleted: false, revision: 0 };
     }
 
     const written = (await response.json()) as RemoteNote & {
       revision?: number;
     };
+    debug("remote", "posted note", {
+      id: note.id,
+      ts: note.ts,
+      revision: written.revision ?? 0,
+    });
     return {
       accepted: true,
       deleted: false,
       revision: written.revision ?? 0,
     };
-  } catch {
+  } catch (error) {
+    debug("remote", "post note failed on client", {
+      id: note.id,
+      error: String(error),
+    });
     return { accepted: false, deleted: false, revision: 0 };
   }
 }

@@ -18,11 +18,11 @@ export function isOwnSettingsEvent(writeId: string): boolean {
 }
 
 // temporary in memory store that this client pushed a note
-export function notePush(writeId: string): void {
+export function markNoteWrite(writeId: string): void {
   lastNoteWriteId = writeId;
 }
 
 // temporary in memory store that this client wrote the shared cleanup settings
-export function noteSettingsWrite(writeId: string): void {
+export function markSettingsWrite(writeId: string): void {
   lastSettingsWriteId = writeId;
 }

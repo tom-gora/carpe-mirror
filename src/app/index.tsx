@@ -33,7 +33,7 @@ import { Typography } from "@/constants/typography";
 import {
   addNote,
   listNotesForDay,
-  localDayBounds,
+  getLocalDayBounds,
   type Note,
 } from "@/data/notes";
 // simple logger for all custom logic without filtering logcat
@@ -46,10 +46,12 @@ import { useTheme } from "@/hooks/use-theme";
 // Format date nicely from Date obj
 function formatHeaderDate(date: Date): { headline: string; sub: string } {
   const weekday = date.toLocaleDateString(undefined, { weekday: "long" });
-  const month = date.toLocaleDateString(undefined, { month: "long" });
+  const paddedDay = String(date.getDate()).padStart(2, "0");
+  const shortMonth = date.toLocaleDateString(undefined, { month: "short" });
+  const shortYear = date.toLocaleDateString("en-GB", { year: "2-digit" });
   return {
     headline: `Today is ${weekday}`,
-    sub: `${month} ${date.getDate()}`,
+    sub: `${paddedDay} ${shortMonth} ${shortYear}`,
   };
 }
 
@@ -69,7 +71,7 @@ export default function WriteScreen() {
   // async callback to set notes when data changes
   // wrapped in a hook because react
   const refresh = useCallback(async () => {
-    const { from, to } = localDayBounds();
+    const { from, to } = getLocalDayBounds();
     setNotes(await listNotesForDay(from, to));
   }, []);
 
@@ -131,7 +133,7 @@ export default function WriteScreen() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { from, to } = localDayBounds();
+      const { from, to } = getLocalDayBounds();
       const loaded = await listNotesForDay(from, to);
       if (!cancelled) setNotes(loaded);
     })();

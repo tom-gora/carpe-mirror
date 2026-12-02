@@ -1,17 +1,25 @@
+// CONCEPT:
+// Web socket permanent connection is established to be able to immediately signal
+// the clients by the server they ought to do something (new notes coming so do a sync event)
+// or cleanup settings have changed so all clients should follow to not desync their local db by deleting
+// incorrect range of days worth of notes
+//
 // simple logger for all custom logic without filtering logcat
 import { debug } from "@/log/debug";
 // TODO: comments
-import { eventsUrl } from "@/remote/api";
-import type { CleanupSettings } from "@/remote/synced-settings";
+import { eventsUrl } from "@/remote/rest";
+import type { CleanupSettings } from "@/remote/cleanup-sync";
 
-// quick retries at first (server restart during dev); settles into a slow
-// idle retry. The socket is only a push channel - long offline is fine.
+// quick retries at first (ie server restart during dev)
+// settles into a slow once every 3 mins.
+// as above: ws line is only for pushing notifications down to clients
+// if offline then ok, fine to do quite sparce retries
 const RECONNECT_DELAYS = [
-  1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 180_000,
+  1000, 2000, 4000, 8000, 16000, 30000, 180000,
 ] as const;
 
 // web socket connection timeout
-const CONNECT_TIMEOUT_MS = 10_000;
+const CONNECT_TIMEOUT_MS = 10000;
 
 const EVENT_DATA_CHANGED = "data_changed";
 const EVENT_SETTINGS_CHANGED = "settings_changed";
@@ -28,7 +36,7 @@ const MSG = {
 
 // callbacks types definitions
 type EventHandler = () => void;
-type PokeHandler = (writeId: string) => void;
+type SkipOwnHandler = (writeId: string) => void;
 type SettingsHandler = (settings: CleanupSettings, writeId: string) => void;
 
 export type EventsClient = {
@@ -36,9 +44,12 @@ export type EventsClient = {
   stop: () => void;
 };
 
+// returns client object exposing start and stop functions
+// for the ws link. starts creates and handles events,
+// stop tears things down
 export function createEventsClient(
   onConnected: EventHandler,
-  onPoke: PokeHandler,
+  onSkipOwnFilter: SkipOwnHandler,
   onSettingsChanged: SettingsHandler,
 ): EventsClient {
   //control bools, counters, timers...
@@ -49,6 +60,7 @@ export function createEventsClient(
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // clear both timets in one call
   const clearTimers = () => {
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer);
@@ -134,7 +146,7 @@ export function createEventsClient(
 
           if (payload.type === EVENT_DATA_CHANGED) {
             debug("ws", EVENT_DATA_CHANGED, { writeId: payload.writeId });
-            onPoke(payload.writeId ?? "");
+            onSkipOwnFilter(payload.writeId ?? "");
           }
         } catch (error) {
           // log if doesn't match expected string
@@ -160,7 +172,9 @@ export function createEventsClient(
     })();
   };
 
-  // api to start or stop the connection lifecycle
+  // and return a client object
+  // that starts or stop the connection lifecycle
+  // with exposed functions
   return {
     start() {
       if (!stopped) return;

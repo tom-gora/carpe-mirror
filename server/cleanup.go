@@ -19,7 +19,7 @@ const (
 )
 
 // keeps the number tidy, int64 wouldnt overflow but nicer to cycle it
-const revisionResetCeiling = 1_000_000
+const revisionResetCeiling = 1000000
 
 const (
 	defaultCleanupIntervalDays = 30
